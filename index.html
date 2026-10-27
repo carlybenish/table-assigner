@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table Assigner</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --ink: #16191d;
+    --muted: #5d6671;
+    --faint: #8b939d;
+    --line: #e3e6ea;
+    --line-strong: #cdd2d8;
+    --accent: #1d5c86;
+    --accent-ink: #ffffff;
+    --accent-soft: #dfecf5;
+    --ok: #2b7a4b;
+    --err: #b3261e;
+    --err-soft: #fbe8e6;
+    --warn: #8a5a00;
+    --warn-soft: #fff3cf;
+    --pick: #ffe58a;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101317;
+      --surface: #191d22;
+      --ink: #e9ebee;
+      --muted: #a4acb6;
+      --faint: #79828d;
+      --line: #282e35;
+      --line-strong: #3a424c;
+      --accent: #74b3df;
+      --accent-ink: #0b1822;
+      --accent-soft: #1a2c3a;
+      --ok: #6cc592;
+      --err: #f28b82;
+      --err-soft: #3a1d1b;
+      --warn: #e7c06a;
+      --warn-soft: #362c12;
+      --pick: #5a4b10;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .4; }
+
+  .top { background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar, main { max-width: 960px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+  .bar { padding-top: 14px; padding-bottom: 12px; }
+  .brand { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+  .brand span { color: var(--muted); font-weight: 500; }
+  main { padding-top: 16px; padding-bottom: 48px; }
+  .lede { color: var(--muted); margin: 0 0 16px; max-width: 46em; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px 20px;
+    margin-bottom: 16px;
+  }
+  .card > h2 { margin: 0 0 12px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .num {
+    display: inline-grid; place-items: center;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink); font-size: 14px;
+  }
+  h3 { font-size: 15px; margin: 18px 0 8px; }
+  p { margin: 6px 0; }
+  .note { color: var(--muted); font-size: 13.5px; }
+  .ok { color: var(--ok); }
+  .errtext { color: var(--err); }
+  .box { border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
+  .box.err { background: var(--err-soft); color: var(--err); }
+  .box.warn { background: var(--warn-soft); color: var(--warn); }
+  .box ul { margin: 4px 0 0; padding-left: 20px; }
+  .box li { margin: 2px 0; }
+
+  .drop {
+    display: block;
+    border: 2px dashed var(--line-strong);
+    border-radius: 10px;
+    padding: 18px;
+    text-align: center;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .drop b { color: var(--ink); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop .file { display: block; margin-top: 4px; font-size: 13.5px; color: var(--accent); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 680px) { .two { grid-template-columns: 1fr; } }
+
+  .btn {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 7px 14px;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .btn.small { padding: 3px 10px; font-size: 13.5px; }
+  .link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  input[type="text"], input[type="number"], input[type="date"], select {
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    padding: 5px 8px;
+    background: var(--surface);
+    min-width: 0;
+  }
+  input[type="number"] { width: 62px; }
+
+  .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .room { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .room .name { font-weight: 600; width: 100%; margin-bottom: 8px; }
+  .range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; font-size: 14px; }
+  .range input[type="number"] { width: 56px; }
+  .cap { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+
+  table.grid { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.grid th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); }
+  table.grid td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .scroll { overflow-x: auto; }
+
+  .choices { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 6px 0; }
+  .choices label, .check { display: inline-flex; gap: 6px; align-items: center; }
+  fieldset { border: 0; padding: 0; margin: 12px 0 0; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+
+  .rule { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .rule:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .rule > .check { font-weight: 600; }
+  .rule .body { margin-left: 26px; }
+  .pairs { list-style: none; padding: 0; margin: 6px 0; }
+  .pairs li { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+  .cols {
+    max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 10px; margin-top: 6px; font-size: 13.5px;
+    columns: 2 220px;
+  }
+  .cols label { display: flex; gap: 6px; align-items: baseline; break-inside: avoid; padding: 1px 0; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
+  .tab {
+    border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px;
+    padding: 4px 12px; font-size: 14px;
+  }
+  .tab[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .tab .dot { color: var(--err); font-weight: 700; }
+  .tab[aria-current="true"] .dot { color: inherit; }
+
+  .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .tcard { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; background: var(--surface); }
+  .tcard.full { border-color: var(--line-strong); }
+  .thead { display: flex; justify-content: space-between; font-weight: 700; }
+  .thead span { font-weight: 500; color: var(--muted); font-size: 13px; }
+  .grp { margin-top: 6px; }
+  .grp-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .stu {
+    display: block; width: 100%; text-align: left;
+    border: 1px solid transparent; background: none; border-radius: 6px;
+    padding: 2px 6px; margin: 1px 0; font-size: 14px;
+  }
+  .stu:hover { border-color: var(--line-strong); }
+  .stu.picked { background: var(--pick); border-color: var(--warn); }
+  .stu.bad { color: var(--err); font-weight: 600; }
+  .stu .tag { font-size: 11.5px; color: var(--accent); font-weight: 600; margin-left: 4px; }
+  .stu .abs { font-size: 11.5px; color: var(--warn); margin-left: 4px; }
+  .unseated { margin-top: 12px; }
+
+  .fields { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; max-width: 640px; }
+  .fields label { font-weight: 600; font-size: 14px; }
+  .fields input { width: 100%; }
+  .tokens { font-size: 13px; color: var(--muted); margin: 8px 0; }
+  .tokens code { background: var(--accent-soft); padding: 0 4px; border-radius: 4px; }
+  .files { font-size: 13.5px; color: var(--muted); margin: 10px 0; }
+  .files .btn { margin: 2px 4px 2px 0; }
+  .help summary { cursor: pointer; color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar"><div class="brand">Table Assigner <span>· tables and groups for discussion sections</span></div></div>
+</header>
+
+<main>
+  <p class="lede">
+    Seats the students in a Canvas gradebook export at tables and in groups, room by room, then makes a
+    handout for each section and a seating file. Everything happens in this browser: the files you choose
+    are never uploaded anywhere.
+  </p>
+
+  <section class="card">
+    <h2><span class="num">1</span> Students</h2>
+    <div class="two">
+      <label class="drop" id="dropExport">
+        <input type="file" accept=".csv,text/csv" id="fileExport">
+        <b>Canvas gradebook export</b> (.csv)<br>
+        <span class="note">Canvas → Grades → Export → Export entire gradebook. Drop it here or click.</span>
+        <span class="file" id="nameExport"></span>
+      </label>
+      <label class="drop" id="dropSeat">
+        <input type="file" accept=".csv,text/csv" id="fileSeat">
+        <b>Current seating</b> (.csv, optional)<br>
+        <span class="note">The seating file this page made last time, or the grading app's Roster tab
+          (File → Download → .csv). Needed to add new students or to avoid old groupmates.</span>
+        <span class="file" id="nameSeat"></span>
+      </label>
+    </div>
+    <div id="exportInfo"></div>
+    <div id="seatInfo"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span> Rooms and groups</h2>
+    <p class="note">Describe each room's tables. Tables are numbered; give each range its number of seats.
+      A table holds as many groups as fit, and a table with two or more groups labels them A, B, C.</p>
+    <div class="rooms" id="rooms"></div>
+    <p><button type="button" class="btn small" id="addRoom">+ Add a room</button></p>
+
+    <h3>Sections</h3>
+    <div class="scroll"><table class="grid" id="sections"></table></div>
+
+    <fieldset>
+      <legend>When a section doesn't split evenly into groups</legend>
+      <div class="choices">
+        <label><input type="radio" name="leftover" value="bigger"> Make some groups one bigger (e.g. 3s and 4s)</label>
+        <label><input type="radio" name="leftover" value="smaller"> Make some groups one smaller (e.g. 3s and 2s)</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Tables</legend>
+      <div class="choices">
+        <label><input type="radio" name="spread" value="spread"> Spread groups over every table</label>
+        <label><input type="radio" name="spread" value="fill"> Fill tables from table 1, leaving the last ones empty</label>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span> Rules for a new seating</h2>
+    <div class="rule">
+      <label class="check"><input type="checkbox" id="avoidOld"> Nobody shares a group with someone from their current group</label>
+      <div class="body note" id="avoidOldNote"></div>
+    </div>
+    <div class="rule">
+      <div class="check">Keep these students apart (never the same group or table)</div>
+      <div class="body">
+        <ul class="pairs" id="pairs"></ul>
+        <div class="row">
+          <input type="text" id="apartA" list="studentList" placeholder="Student" aria-label="First student" style="width:220px">
+          <span class="note">and</span>
+          <input type="text" id="apartB" list="studentList" placeholder="Student" aria-label="Second student" style="width:220px">
+          <button type="button" class="btn small" id="addPair">Add</button>
+        </div>
+        <datalist id="studentList"></datalist>
+        <p class="note">Saved in the seating file, so they carry over to the next seating.</p>
+      </div>
+    </div>
+    <div class="rule">
+      <label class="check"><input type="checkbox" id="spreadAbsent"> Spread frequent absentees, one per group (in the bigger groups when there are any)</label>
+      <div class="body">
+        <div class="row note">
+          A student counts as a frequent absentee with at least
+          <input type="number" id="absentMin" min="1" max="50" aria-label="Zeros needed">
+          zeros in the columns ticked below.
+        </div>
+        <div class="row" style="margin-top:6px">
+          <input type="text" id="colFilter" placeholder="e.g. Discussion" aria-label="Column name contains" style="width:200px">
+          <button type="button" class="btn small" id="colPick">Tick the columns containing this</button>
+          <button type="button" class="btn small" id="colNone">Untick all</button>
+        </div>
+        <div class="cols" id="cols"></div>
+        <p class="note" id="absentNote"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">4</span> Seat them</h2>
+    <div class="actions">
+      <button type="button" class="btn primary" id="goNew" disabled>Make a new seating</button>
+      <button type="button" class="btn" id="goAdd" disabled>Add new students to the current seating</button>
+    </div>
+    <p class="note" id="goNote">Choose a Canvas export first.</p>
+    <div id="results"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">5</span> Handouts and seating file</h2>
+    <div class="fields">
+      <label for="nmCourse">Course</label><input type="text" id="nmCourse" placeholder="e.g. EMA 201">
+      <label for="nmSet">This seating's name</label><input type="text" id="nmSet" placeholder="e.g. Group 1">
+      <label for="nmDate">Updated</label><input type="date" id="nmDate">
+      <label for="nmFile">File names</label><input type="text" id="nmFile">
+      <label for="nmHeading">Page heading</label><input type="text" id="nmHeading">
+      <label for="nmSub">Top right</label><input type="text" id="nmSub">
+      <label for="nmFooter">Bottom left</label><input type="text" id="nmFooter">
+    </div>
+    <p class="tokens">
+      Fill-ins: <code>{course}</code> course · <code>{set}</code> this seating's name ·
+      <code>{section}</code> section number (301) · <code>{SECTION}</code> full section name (DIS301) ·
+      <code>{date}</code> the Updated date
+    </p>
+    <div class="files" id="files"></div>
+    <details class="help">
+      <summary>Using the discussion grades app?</summary>
+      <p class="note">The seating file has the Roster tab's columns. In the app's spreadsheet, click the Roster tab,
+        then File → Import → Upload → choose the seating file → Replace current sheet. TA columns from a Roster tab
+        you loaded as the current seating carry over by table. The app picks up the change within a minute.</p>
+    </details>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+<script>
+(function () {
+  'use strict';
+
+  const STORE = 'tableAssigner.v1';
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+    'October', 'November', 'December'];
+
+  const S = {
+    exp: null,          // the Canvas export: readExport()
+    kind: '',           // the kind of Canvas section that groups students ('DIS', 'LAB', ...)
+    sections: [],       // sections of that kind, in order
+    inSection: {},      // section -> [student]
+    byKey: new Map(),   // student key -> student
+    seatFile: null,     // the current seating file: readSeating()
+    seat: null,         // that file lined up with the export: matchSeating()
+    apart: [],          // keep-apart pairs, [keyA, keyB]
+    absentCols: new Set(),
+    rooms: [{ name: 'Room 1', ranges: [[1, 17, 6]] }],
+    cfg: {},            // section -> {room, size}
+    opts: { leftover: 'bigger', spread: true, avoidOld: true, spreadAbsent: false, absentMin: 3, colFilter: '' },
+    names: {
+      course: '', set: 'Group 1', date: isoToday(),
+      file: '{section} {set}', heading: '{course} — Discussion {section}',
+      sub: '{set} · Table & Group Assignments', footer: '{set} · Updated {date}'
+    },
+    result: null,       // {mode, sections: {sec: {groups: [{table, letter, members}], unplaced, notes}}}
+    view: '',           // the section shown in the results
+    picked: null        // a student clicked for a swap: {sec, key}
+  };
+
+  // ------------------------------------------------------------ small helpers
+
+  const $ = id => document.getElementById(id);
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat(Infinity)) {
+      if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
+    }
+    return el;
+  }
+
+  /** replaceChildren that skips null/false, which it would otherwise print as text. */
+  function put(el, ...kids) {
+    el.replaceChildren(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false));
+  }
+
+  function isoToday() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function longDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]) + ', ' + m[1] : '';
+  }
+
+  function nameKey(s) {
+    return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  const pairKey = (a, b) => a < b ? a + '|' + b : b + '|' + a;
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+
+  /** "DIS301" -> "301"; a name without a number stays as it is. */
+  function shortName(sec) {
+    const m = /^[A-Za-z]+\s*(\d+)$/.exec(sec);
+    return m ? m[1] : sec;
+  }
+
+  function kindOf(sec) {
+    const m = /^([A-Za-z]+)\s*\d/.exec(sec);
+    return m ? m[1].toUpperCase() : sec.toUpperCase();
+  }
+
+  /** Canvas's section text, "E M A 201:DIS301 and E M A 201:LEC001", -> ["DIS301", "LEC001"]. */
+  function splitSections(text) {
+    return String(text || '').split(/\s*,\s*(?:and\s+)?|\s+and\s+/)
+      .map(s => s.slice(s.lastIndexOf(':') + 1).trim())
+      .filter(Boolean);
+  }
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (!saved) return;
+      if (Array.isArray(saved.rooms) && saved.rooms.length) S.rooms = saved.rooms;
+      if (saved.cfg) S.cfg = saved.cfg;
+      if (saved.opts) Object.assign(S.opts, saved.opts);
+      if (saved.names) Object.assign(S.names, saved.names, { date: isoToday() });
+    } catch (e) { /* private window or blocked storage: start from the defaults */ }
+  }
+
+  function save() {
+    try {
+      const names = Object.assign({}, S.names);
+      delete names.date;
+      localStorage.setItem(STORE, JSON.stringify({ rooms: S.rooms, cfg: S.cfg, opts: S.opts, names }));
+    } catch (e) { /* nothing to do */ }
+  }
+
+  // ------------------------------------------------------------ CSV
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { cell += '"'; i++; } else q = false;
+        } else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function toCsv(rows) {
+    return rows.map(r => r.map(v => {
+      const s = String(v === null || v === undefined ? '' : v);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')).join('\r\n') + '\r\n';
+  }
+
+  // ------------------------------------------------------------ reading the files
+
+  function readExport(text) {
+    const rows = parseCsv(text.replace(/^﻿/, ''));
+    if (!rows.length) throw new Error('That file is empty.');
+    const head = rows[0].map(s => s.trim());
+    const col = name => head.findIndex(x => x.toLowerCase() === name);
+    const c = { name: col('student'), id: col('id'), sis: col('sis user id'), login: col('sis login id'), section: col('section') };
+    if (c.name < 0 || c.section < 0) {
+      throw new Error('This doesn\'t look like a Canvas gradebook export: it needs "Student" and "Section" columns.');
+    }
+    const scoreCols = head.map((x, i) => [x, i]).filter(([x]) => /\(\d+\)\s*$/.test(x));
+    const students = [], skipped = [], seen = new Set();
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const name = String(r[c.name] || '').trim();
+      if (!name || /points possible/i.test(name)) continue;
+      const id = c.id >= 0 ? String(r[c.id] || '').trim() : '';
+      if (c.id >= 0 && !id) continue;
+      if (/^(student,\s*test|test student)$/i.test(name)) { skipped.push({ name, why: 'Canvas test student' }); continue; }
+      const key = id ? 'id:' + id : 'n:' + nameKey(name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const cell = j => j >= 0 ? String(r[j] || '').trim() : '';
+      const scores = {};
+      for (const [x, j] of scoreCols) scores[x] = cell(j);
+      students.push({
+        key, id, name, sis: cell(c.sis), login: cell(c.login),
+        canvasSection: cell(c.section), sections: splitSections(r[c.section]), scores
+      });
+    }
+    if (!students.length) throw new Error('No students found in that file.');
+    const kinds = {};
+    for (const s of students) for (const x of s.sections) (kinds[kindOf(x)] = kinds[kindOf(x)] || new Set()).add(x);
+    return { students, skipped, kinds, cols: scoreCols.map(([x]) => x) };
+  }
+
+  /** The kind of section to group by: discussions if there are any, else anything that isn't a lecture. */
+  function defaultKind(kinds) {
+    const names = Object.keys(kinds);
+    if (names.includes('DIS')) return 'DIS';
+    const other = names.filter(k => k !== 'LEC').sort((a, b) => kinds[b].size - kinds[a].size);
+    return other[0] || names[0] || '';
+  }
+
+  function sectionize() {
+    const exp = S.exp;
+    S.inSection = {};
+    S.byKey = new Map();
+    exp.unsectioned = [];
+    for (const s of exp.students) {
+      S.byKey.set(s.key, s);
+      const own = s.sections.filter(x => kindOf(x) === S.kind);
+      s.section = own.length === 1 ? own[0] : '';
+      if (s.section) (S.inSection[s.section] = S.inSection[s.section] || []).push(s);
+      else exp.unsectioned.push({ name: s.name, why: own.length ? 'in more than one ' + S.kind + ' section' : 'no ' + S.kind + ' section' });
+    }
+    S.sections = Object.keys(S.inSection).sort(natural);
+    for (const sec of S.sections) {
+      const c = S.cfg[sec] || {};
+      S.cfg[sec] = {
+        room: Number.isInteger(c.room) && c.room >= 0 && c.room < S.rooms.length ? c.room : 0,
+        size: c.size >= 1 && c.size <= 12 ? c.size : 3
+      };
+    }
+  }
+
+  /** One of the export's sections, from "DIS301", "301", or Canvas's section text; '' if none fits. */
+  function normSection(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const up = s.toUpperCase();
+    let hit = S.sections.find(x => x.toUpperCase() === up);
+    if (hit) return hit;
+    const parts = splitSections(s).map(x => x.toUpperCase());
+    hit = S.sections.find(x => parts.includes(x.toUpperCase()));
+    if (hit) return hit;
+    if (/^\d+$/.test(s)) {
+      const hits = S.sections.filter(x => Number(shortName(x)) === Number(s));
+      if (hits.length === 1) return hits[0];
+    }
+    return '';
+  }
+
+  const TA_COL = /^(?:(?:sun|mon|tue|wed|thu|fri|sat)\s+)?(ta|lead|support)$/i;
+
+  function readSeating(text) {
+    const rows = parseCsv(text.replace(/^﻿/, ''));
+    if (!rows.length) throw new Error('That file is empty.');
+    const head = rows[0].map(s => s.trim());
+    const low = head.map(s => s.toLowerCase());
+    const c = {
+      section: low.indexOf('section'), table: low.indexOf('table'), group: low.indexOf('group'),
+      name: low.indexOf('student'), id: low.indexOf('canvas id') >= 0 ? low.indexOf('canvas id') : low.indexOf('id'),
+      apart: low.indexOf('keep apart')
+    };
+    if (c.name < 0 || c.table < 0) {
+      throw new Error('A seating file needs "Student" and "Table" columns (the file this page makes, or the grading app\'s Roster tab).');
+    }
+    const taCols = head.map((x, i) => [x, i]).filter(([x]) => TA_COL.test(x));
+    const out = [];
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      const cell = j => j >= 0 ? String(r[j] || '').trim() : '';
+      const name = cell(c.name);
+      if (!name) continue;
+      const t = cell(c.table);
+      out.push({
+        sectionRaw: cell(c.section), table: t === '' || isNaN(Number(t)) ? '' : Number(t),
+        group: cell(c.group).toUpperCase(), name, id: cell(c.id),
+        apartNames: cell(c.apart).split(';').map(x => x.trim()).filter(Boolean),
+        ta: Object.fromEntries(taCols.map(([x, j]) => [x, cell(j)]))
+      });
+    }
+    if (!out.length) throw new Error('No students found in that file.');
+    return { rows: out, taCols: taCols.map(([x]) => x) };
+  }
+
+  /** Lines the seating file up with the export: who's still in their section, who left, who switched, who's new. */
+  function matchSeating() {
+    S.seat = null;
+    if (!S.exp || !S.seatFile) return;
+    const byId = new Map(), bySecName = new Map(), byNm = new Map();
+    const add = (m, k, s) => { if (!m.has(k)) m.set(k, []); m.get(k).push(s); };
+    for (const s of S.exp.students) {
+      if (s.id) byId.set(s.id, s);
+      add(bySecName, s.section + '|' + nameKey(s.name), s);
+      add(byNm, nameKey(s.name), s);
+    }
+    const one = list => list && list.length === 1 ? list[0] : null;
+    const seat = { rows: [], kept: [], gone: [], switched: [], unseated: [], taCols: S.seatFile.taCols,
+      taByTable: new Map(), taBySec: new Map(), oldPairs: new Set(), groups: 0 };
+    const used = new Set();
+    for (const r of S.seatFile.rows) {
+      const sec = normSection(r.sectionRaw);
+      const st = (r.id && byId.get(r.id)) || (sec && one(bySecName.get(sec + '|' + nameKey(r.name)))) || one(byNm.get(nameKey(r.name)));
+      const row = Object.assign({}, r, { sec, st, status: '' });
+      if (!st || used.has(st.key)) row.status = st ? 'duplicate' : 'gone';
+      else if (!st.section) row.status = 'gone';
+      else if (st.section !== sec) row.status = 'switched';
+      else row.status = r.table === '' ? 'unseated' : 'kept';
+      if (st) used.add(st.key);
+      seat.rows.push(row);
+      if (row.status === 'kept') seat.kept.push(row);
+      else if (row.status === 'gone') seat.gone.push(row);
+      else if (row.status === 'switched') seat.switched.push(row);
+      else if (row.status === 'unseated') seat.unseated.push(row);
+      // TA columns follow the table, not the student, so remember them by section and table.
+      if (sec && r.table !== '') {
+        const k = sec + '|' + r.table;
+        const was = seat.taByTable.get(k) || {};
+        const bySec = seat.taBySec.get(sec) || {};
+        for (const [colName, v] of Object.entries(r.ta)) {
+          if (!v) continue;
+          if (/(^|\s)ta$/i.test(colName)) { if (!was[colName]) was[colName] = v; }
+          else if (!bySec[colName]) bySec[colName] = v;
+        }
+        seat.taByTable.set(k, was);
+        seat.taBySec.set(sec, bySec);
+      }
+    }
+    // Old groupmates: same section, table and group in the file.
+    const groups = new Map();
+    for (const r of seat.rows) {
+      if (!r.st || !r.sec || r.table === '' || r.status === 'duplicate') continue;
+      add(groups, r.sec + '|' + r.table + '|' + r.group, r.st.key);
+    }
+    for (const members of groups.values()) {
+      for (let i = 0; i < members.length; i++) for (let j = i + 1; j < members.length; j++) seat.oldPairs.add(pairKey(members[i], members[j]));
+    }
+    seat.groups = groups.size;
+    const placed = new Set(seat.kept.map(r => r.st.key));
+    seat.newcomers = S.exp.students.filter(s => s.section && !placed.has(s.key));
+    // Keep-apart pairs saved in the file.
+    for (const r of seat.rows) {
+      if (!r.st || !r.apartNames.length) continue;
+      for (const other of r.apartNames) {
+        const list = byNm.get(nameKey(other)) || [];
+        const o = list.length === 1 ? list[0] : list.find(x => x.section === r.st.section && list.filter(y => y.section === r.st.section).length === 1);
+        if (o && o.key !== r.st.key) addApart(o.key, r.st.key);
+      }
+    }
+    S.seat = seat;
+  }
+
+  function addApart(a, b) {
+    if (a === b) return false;
+    if (S.apart.some(([x, y]) => pairKey(x, y) === pairKey(a, b))) return false;
+    S.apart.push([a, b]);
+    return true;
+  }
+
+  function apartSet() {
+    return new Set(S.apart.filter(([a, b]) => S.byKey.has(a) && S.byKey.has(b)).map(([a, b]) => pairKey(a, b)));
+  }
+
+  // ------------------------------------------------------------ absences
+
+  function zeros(st) {
+    let n = 0;
+    for (const col of S.absentCols) {
+      const v = st.scores[col];
+      if (v !== undefined && v !== '' && Number(v) === 0) n++;
+    }
+    return n;
+  }
+
+  function absentees(sec) {
+    if (!S.opts.spreadAbsent || !S.absentCols.size) return new Set();
+    return new Set((S.inSection[sec] || []).filter(s => zeros(s) >= S.opts.absentMin).map(s => s.key));
+  }
+
+  function guessAbsentCols() {
+    const f = S.opts.colFilter.trim().toLowerCase();
+    const re = /(^|\W)(da\s?\d|discussion|attendance|participation)/i;
+    S.absentCols = new Set(S.exp.cols.filter(c => f ? c.toLowerCase().includes(f) : re.test(c)));
+  }
+
+  // ------------------------------------------------------------ rooms and the plan for a section
+
+  function tablesOf(room) {
+    const m = new Map();
+    for (const [a, b, seats] of (room && room.ranges) || []) {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (!(lo >= 1) || !(hi <= 500) || !(seats >= 1)) continue;
+      for (let t = lo; t <= hi; t++) m.set(t, seats);
+    }
+    return [...m].sort((x, y) => x[0] - y[0]).map(([t, seats]) => ({ t, seats }));
+  }
+
+  /** n students in groups of about g, as even as possible: some one bigger, or some one smaller. Largest first. */
+  function groupSizes(n, g, leftover) {
+    if (n <= 0) return [];
+    const k = leftover === 'smaller' ? Math.ceil(n / g) : Math.max(1, Math.floor(n / g));
+    const base = Math.floor(n / k), extra = n % k;
+    return Array.from({ length: k }, (_, i) => base + (i < extra ? 1 : 0));
+  }
+
+  /** Puts groups (sizes, largest first) at tables. Spread: one per table per pass. Fill: table 1 until full, then 2. */
+  function pack(sizes, tables, spread) {
+    const free = tables.map(x => x.seats);
+    const at = tables.map(() => []);
+    const left = sizes.map((_, i) => i);
+    if (spread) {
+      let progress = true;
+      while (left.length && progress) {
+        progress = false;
+        for (let ti = 0; ti < tables.length && left.length; ti++) {
+          const j = left.findIndex(gi => sizes[gi] <= free[ti]);
+          if (j < 0) continue;
+          at[ti].push(left[j]);
+          free[ti] -= sizes[left[j]];
+          left.splice(j, 1);
+          progress = true;
+        }
+      }
+    } else {
+      for (let ti = 0; ti < tables.length && left.length; ti++) {
+        for (let j = 0; j < left.length;) {
+          if (sizes[left[j]] <= free[ti]) {
+            at[ti].push(left[j]);
+            free[ti] -= sizes[left[j]];
+            left.splice(j, 1);
+          } else j++;
+        }
+      }
+    }
+    return { at, unplaced: left };
+  }
+
+  function planSection(sec) {
+    const n = (S.inSection[sec] || []).length;
+    const c = S.cfg[sec];
+    const tables = tablesOf(S.rooms[c.room]);
+    const sizes = groupSizes(n, c.size, S.opts.leftover);
+    const p = pack(sizes, tables, S.opts.spread);
+    const short = p.unplaced.reduce((a, gi) => a + sizes[gi], 0);
+    return { n, sizes, tables, at: p.at, unplaced: p.unplaced, short, seats: tables.reduce((a, x) => a + x.seats, 0),
+      used: p.at.filter(x => x.length).length };
+  }
+
+  function describeSizes(sizes) {
+    const count = {};
+    for (const s of sizes) count[s] = (count[s] || 0) + 1;
+    const keys = Object.keys(count).map(Number).sort((a, b) => b - a);
+    if (keys.length === 1) return plural(sizes.length, 'group') + ' of ' + keys[0];
+    return plural(sizes.length, 'group') + ': ' + keys.map(k => count[k] + ' of ' + k).join(', ');
+  }
+
+  // ------------------------------------------------------------ making a seating
+
+  /**
+   * Fills the group slots with students. Cost: keep-apart pair in a group 1000, at one table 300; old groupmates
+   * together 100; each pair of frequent absentees in a group 60 (so 2+2 beats 3+1); an absentee outside the
+   * biggest groups 5.
+   * Random starts, then random swaps that don't make it worse.
+   */
+  function optimize(keys, slots, rules) {
+    const tableIx = new Map();
+    slots.forEach((s, i) => { if (!tableIx.has(s.table)) tableIx.set(s.table, []); tableIx.get(s.table).push(i); });
+    const maxSize = Math.max(...slots.map(s => s.size));
+    const apart = rules.apart, old = rules.old, absent = rules.absent;
+
+    function groupCost(m, size) {
+      let c = 0, ab = 0;
+      for (let i = 0; i < m.length; i++) {
+        if (absent.has(m[i])) ab++;
+        for (let j = i + 1; j < m.length; j++) {
+          const k = pairKey(m[i], m[j]);
+          if (apart.has(k)) c += 1000;
+          if (old.has(k)) c += 100;
+        }
+      }
+      if (ab > 1) c += 30 * ab * (ab - 1);
+      if (ab && size < maxSize) c += 5 * ab;
+      return c;
+    }
+    function tableCost(G, t) {
+      if (!apart.size) return 0;
+      const ix = tableIx.get(t);
+      let c = 0;
+      for (let x = 0; x < ix.length; x++) for (let y = x + 1; y < ix.length; y++) {
+        for (const a of G[ix[x]]) for (const b of G[ix[y]]) if (apart.has(pairKey(a, b))) c += 300;
+      }
+      return c;
+    }
+
+    let best = null, bestCost = Infinity;
+    const restarts = 6, iters = Math.min(40000, 300 * keys.length);
+    for (let r = 0; r < restarts && bestCost > 0; r++) {
+      const G = slots.map(() => []);
+      const pool = shuffle(keys.slice());
+      const order = shuffle(slots.map((_, i) => i)).sort((a, b) => slots[b].size - slots[a].size);
+      // Absentees first, one per group, biggest groups first; then everyone else.
+      const abs = pool.filter(k => absent.has(k)), rest = pool.filter(k => !absent.has(k));
+      let oi = 0;
+      for (const k of abs) {
+        for (let tries = 0; tries < order.length; tries++, oi++) {
+          const gi = order[oi % order.length];
+          if (G[gi].length < slots[gi].size) { G[gi].push(k); oi++; break; }
+        }
+      }
+      let gi = 0;
+      for (const k of rest) {
+        while (G[gi].length >= slots[gi].size) gi++;
+        G[gi].push(k);
+      }
+      const gc = G.map((m, i) => groupCost(m, slots[i].size));
+      const tc = new Map([...tableIx.keys()].map(t => [t, tableCost(G, t)]));
+      let total = gc.reduce((a, b) => a + b, 0) + [...tc.values()].reduce((a, b) => a + b, 0);
+      for (let it = 0; it < iters && total > 0 && G.length > 1; it++) {
+        const a = Math.floor(Math.random() * G.length);
+        let b = Math.floor(Math.random() * (G.length - 1));
+        if (b >= a) b++;
+        const i = Math.floor(Math.random() * G[a].length), j = Math.floor(Math.random() * G[b].length);
+        [G[a][i], G[b][j]] = [G[b][j], G[a][i]];
+        const na = groupCost(G[a], slots[a].size), nb = groupCost(G[b], slots[b].size);
+        const ta = slots[a].table, tb = slots[b].table;
+        const nta = tableCost(G, ta), ntb = tb === ta ? nta : tableCost(G, tb);
+        const delta = na + nb - gc[a] - gc[b] + (nta - tc.get(ta)) + (tb === ta ? 0 : ntb - tc.get(tb));
+        if (delta <= 0) {
+          gc[a] = na; gc[b] = nb; tc.set(ta, nta); tc.set(tb, ntb);
+          total += delta;
+        } else {
+          [G[a][i], G[b][j]] = [G[b][j], G[a][i]];
+        }
+      }
+      if (total < bestCost) { bestCost = total; best = G.map(m => m.slice()); }
+    }
+    return best;
+  }
+
+  function letterTables(groups) {
+    const byTable = new Map();
+    for (const g of groups) { if (!byTable.has(g.table)) byTable.set(g.table, []); byTable.get(g.table).push(g); }
+    for (const list of byTable.values()) list.forEach((g, i) => { g.letter = list.length > 1 ? String.fromCharCode(65 + i) : ''; });
+  }
+
+  function newSeating() {
+    const res = { mode: 'new', sections: {} };
+    const apart = apartSet();
+    for (const sec of S.sections) {
+      const keys = S.inSection[sec].map(s => s.key);
+      const p = planSection(sec);
+      const slots = [];
+      p.at.forEach((gis, ti) => gis.forEach(gi => slots.push({ table: p.tables[ti].t, size: p.sizes[gi] })));
+      const capacity = slots.reduce((a, s) => a + s.size, 0);
+      const pool = shuffle(keys.slice());
+      const unplaced = pool.splice(capacity);
+      const rules = {
+        apart,
+        old: S.opts.avoidOld && S.seat ? S.seat.oldPairs : new Set(),
+        absent: absentees(sec)
+      };
+      const G = slots.length && pool.length ? optimize(pool, slots, rules) : [];
+      const groups = slots.map((s, i) => ({ table: s.table, letter: '', members: G[i] || [] }));
+      letterTables(groups);
+      res.sections[sec] = { groups, unplaced, notes: [] };
+    }
+    return res;
+  }
+
+  /** Keeps everyone where they are and seats the newcomers: short groups first, then new groups, then a 4th seat. */
+  function addStudents() {
+    const res = { mode: 'add', sections: {} };
+    const apart = apartSet();
+    for (const sec of S.sections) {
+      const c = S.cfg[sec];
+      const g = c.size;
+      const seats = new Map(tablesOf(S.rooms[c.room]).map(x => [x.t, x.seats]));
+      const notes = [];
+      const groups = [];
+      const find = (t, l) => groups.find(x => x.table === t && x.letter === l);
+      for (const r of S.seat.kept) {
+        if (r.sec !== sec) continue;
+        let gr = find(r.table, r.group);
+        if (!gr) groups.push(gr = { table: r.table, letter: r.group, members: [], was: 0 });
+        gr.members.push(r.st.key);
+        gr.was++;
+      }
+      for (const t of new Set(groups.map(x => x.table))) {
+        if (!seats.has(t)) {
+          notes.push('Table ' + t + ' isn\'t in ' + S.rooms[c.room].name + '. Its students stay there, but no one new is added to it.');
+        }
+      }
+      const occupied = t => groups.filter(x => x.table === t).reduce((a, x) => a + x.members.length, 0);
+      const free = t => seats.has(t) ? seats.get(t) - occupied(t) : 0;
+      const clash = (key, members) => members.some(m => apart.has(pairKey(key, m)));
+      const tableClash = (key, t) => groups.some(x => x.table === t && clash(key, x.members));
+      const fits = (key, gr) => free(gr.table) >= 1 && !tableClash(key, gr.table);
+
+      const newcomers = shuffle(S.seat.newcomers.filter(s => s.section === sec).map(s => s.key));
+      const unplaced = [];
+      newcomers.forEach((key, i) => {
+        const remaining = newcomers.length - i;
+        // 1. a group that's short of the group size
+        let cands = groups.filter(gr => gr.members.length < g && fits(key, gr))
+          .sort((a, b) => a.members.length - b.members.length || free(b.table) - free(a.table));
+        if (cands.length) { cands[0].members.push(key); return; }
+        // 2. a new group, when enough newcomers are left to make one
+        const enough = S.opts.leftover === 'smaller' ? Math.max(2, g - 1) : g;
+        if (remaining >= enough) {
+          const tables = [...seats.keys()].filter(t => free(t) >= Math.min(g, remaining) && !tableClash(key, t))
+            .sort((a, b) => (occupied(a) > 0) - (occupied(b) > 0) || free(b) - free(a) || a - b);
+          if (tables.length) {
+            const t = tables[0];
+            const here = groups.filter(x => x.table === t);
+            let letter = '';
+            if (here.length === 1 && here[0].letter === '') {
+              here[0].letter = 'A';
+              letter = 'B';
+              notes.push('Table ' + t + '\'s group is now ' + t + 'A, because a new group (' + t + 'B) sits there too.');
+            } else if (here.length) {
+              letter = String.fromCharCode(Math.max(...here.map(x => (x.letter || 'A').charCodeAt(0))) + 1);
+            }
+            groups.push({ table: t, letter, members: [key], was: 0 });
+            return;
+          }
+        }
+        // 3. one over the group size
+        cands = groups.filter(gr => gr.members.length < g + 1 && fits(key, gr))
+          .sort((a, b) => a.members.length - b.members.length || free(b.table) - free(a.table));
+        if (cands.length) { cands[0].members.push(key); return; }
+        // 4. any open seat
+        cands = groups.filter(gr => fits(key, gr)).sort((a, b) => a.members.length - b.members.length);
+        if (cands.length) { cands[0].members.push(key); return; }
+        unplaced.push(key);
+      });
+      // A table left with one lettered group drops the letter.
+      for (const t of new Set(groups.map(x => x.table))) {
+        const here = groups.filter(x => x.table === t && x.members.length);
+        if (here.length === 1 && here[0].letter) {
+          notes.push('Table ' + t + ' has only one group now, so ' + t + here[0].letter + ' is just table ' + t + '.');
+          here[0].letter = '';
+        }
+      }
+      const kept = groups.filter(x => x.members.length).sort((a, b) => a.table - b.table || a.letter.localeCompare(b.letter));
+      res.sections[sec] = { groups: kept, unplaced, notes };
+    }
+    return res;
+  }
+
+  // ------------------------------------------------------------ checking a seating
+
+  function issues(sec) {
+    const r = S.result.sections[sec];
+    const out = { errors: [], warns: [], info: [], bad: new Set() };
+    const apart = apartSet();
+    const name = k => (S.byKey.get(k) || {}).name || k;
+    const label = gr => gr.table + gr.letter;
+    if (r.unplaced.length) {
+      out.errors.push(plural(r.unplaced.length, 'student has', 'students have') + ' no seat: ' +
+        r.unplaced.map(name).join('; ') + '. Give this section a bigger room or a different group size, or swap them in by hand.');
+      r.unplaced.forEach(k => out.bad.add(k));
+    }
+    const c = S.cfg[sec];
+    const seats = new Map(tablesOf(S.rooms[c.room]).map(x => [x.t, x.seats]));
+    const byTable = new Map();
+    for (const gr of r.groups) { if (!byTable.has(gr.table)) byTable.set(gr.table, []); byTable.get(gr.table).push(gr); }
+    for (const [t, list] of byTable) {
+      const n = list.reduce((a, x) => a + x.members.length, 0);
+      if (seats.has(t) && n > seats.get(t)) out.errors.push('Table ' + t + ' has ' + n + ' students but ' + seats.get(t) + ' seats.');
+      const all = list.flatMap(gr => gr.members.map(k => [k, gr]));
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+        const [a, ga] = all[i], [b, gb] = all[j];
+        if (!apart.has(pairKey(a, b))) continue;
+        out.errors.push(name(a) + ' and ' + name(b) + (ga === gb ? ' are in the same group (' + label(ga) + ')' : ' are at the same table (' + t + ')') +
+          ', but they should be kept apart.');
+        out.bad.add(a); out.bad.add(b);
+      }
+    }
+    const absent = absentees(sec);
+    // More absentees than groups means some groups get two; only a group above the even share is a problem.
+    const placedAbsent = r.groups.reduce((a, gr) => a + gr.members.filter(k => absent.has(k)).length, 0);
+    const share = Math.max(1, Math.ceil(placedAbsent / Math.max(1, r.groups.length)));
+    if (S.result.mode === 'new' && share > 1) {
+      out.info.push(plural(placedAbsent, 'frequent absentee') + ' and ' + plural(r.groups.length, 'group') +
+        ', so some groups have ' + share + '. To flag fewer students, raise the number of zeros or untick some columns in step 3.');
+    }
+    for (const gr of r.groups) {
+      if (gr.members.length === 1) out.warns.push(label(gr) + ' has only one student: ' + name(gr.members[0]) + '.');
+      if (S.result.mode === 'new' && S.opts.avoidOld && S.seat) {
+        for (let i = 0; i < gr.members.length; i++) for (let j = i + 1; j < gr.members.length; j++) {
+          if (S.seat.oldPairs.has(pairKey(gr.members[i], gr.members[j]))) {
+            out.warns.push(name(gr.members[i]) + ' and ' + name(gr.members[j]) + ' (' + label(gr) + ') were in a group together before.');
+            out.bad.add(gr.members[i]); out.bad.add(gr.members[j]);
+          }
+        }
+      }
+      const ab = gr.members.filter(k => absent.has(k));
+      if (S.result.mode === 'new' && ab.length > share) out.warns.push(label(gr) + ' has ' + ab.length + ' frequent absentees: ' + ab.map(name).join('; ') + '.');
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ handouts and the seating file
+
+  function fill(pattern, sec) {
+    return String(pattern || '')
+      .replace(/\{course\}/g, S.names.course.trim())
+      .replace(/\{set\}/g, S.names.set.trim())
+      .replace(/\{section\}/g, sec ? shortName(sec) : '')
+      .replace(/\{SECTION\}/g, sec || '')
+      .replace(/\{date\}/g, longDate(S.names.date))
+      .replace(/\s+/g, ' ').replace(/^[\s·—–-]+|[\s·—–-]+$/g, '').trim();
+  }
+
+  function fileName(pattern, sec, ext) {
+    const base = fill(pattern, sec).replace(/[\\/:*?"<>|]+/g, '-').trim() || 'seating';
+    return base + ext;
+  }
+
+  /** The section's rows for the handout, one block per group: table order, then group, then name. */
+  function handoutBlocks(sec) {
+    const r = S.result.sections[sec];
+    return r.groups.slice()
+      .sort((a, b) => a.table - b.table || a.letter.localeCompare(b.letter))
+      .map(gr => gr.members.map(k => S.byKey.get(k)).sort(byName).map(st => ({ key: st.key, name: st.name, table: gr.table, letter: gr.letter })))
+      .filter(b => b.length);
+  }
+
+  // The PDF's built-in Helvetica covers Western European letters only.
+  const PDF_OK = /^[ -~ -ÿ–—‘’“”•…]*$/;
+  function pdfText(s) {
+    s = String(s);
+    if (PDF_OK.test(s)) return s;
+    return [...s.normalize('NFD').replace(/[̀-ͯ]/g, '')].map(ch => PDF_OK.test(ch) ? ch : '?').join('');
+  }
+
+  function handoutPdf(sec) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+    const heading = pdfText(fill(S.names.heading, sec));
+    const sub = pdfText(fill(S.names.sub, sec));
+    const footer = pdfText(fill(S.names.footer, sec));
+    const W = 612, H = 792, M = 54, TOP = 62, HEAD = 18, ROW = 14.4, BOTTOM = H - 62;
+    const COLS = [236, 56, 56];
+    const tw = COLS[0] + COLS[1] + COLS[2], x0 = (W - tw) / 2;
+    const perPage = Math.floor((BOTTOM - TOP - HEAD) / ROW);
+
+    // Pages, keeping each group on one page when it fits.
+    const pages = [];
+    let cur = [], used = 0;
+    handoutBlocks(sec).forEach((block, bi) => {
+      const rows = block.slice();
+      while (rows.length) {
+        if (used + rows.length > perPage && used > 0) { pages.push(cur); cur = []; used = 0; }
+        const take = rows.splice(0, perPage - used);
+        cur.push({ bi, rows: take });
+        used += take.length;
+      }
+    });
+    if (cur.length || !pages.length) pages.push(cur);
+
+    pages.forEach((page, pi) => {
+      if (pi) doc.addPage();
+      doc.setTextColor('#000000');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12.5);
+      doc.text(heading, M, 44);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(sub, W - M, 44, { align: 'right' });
+
+      let y = TOP;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text('Student', x0 + COLS[0] / 2, y + 12.6, { align: 'center' });
+      doc.text('Table', x0 + COLS[0] + COLS[1] / 2, y + 12.6, { align: 'center' });
+      doc.text('Group', x0 + COLS[0] + COLS[1] + COLS[2] / 2, y + 12.6, { align: 'center' });
+      doc.setDrawColor('#000000');
+      doc.setLineWidth(0.8);
+      doc.line(x0, y, x0 + tw, y);
+      y += HEAD;
+      doc.line(x0, y, x0 + tw, y);
+      doc.setFont('helvetica', 'normal');
+      for (const part of page) {
+        if (part.bi % 2 === 1) {
+          doc.setFillColor('#D9D9D9');
+          doc.rect(x0, y, tw, part.rows.length * ROW, 'F');
+        }
+        part.rows.forEach((r, i) => {
+          if (i) {
+            doc.setDrawColor('#BFBFBF');
+            doc.setLineWidth(0.4);
+            doc.line(x0, y, x0 + tw, y);
+          }
+          const name = pdfText(r.name);
+          let size = 10;
+          doc.setFontSize(size);
+          while (size > 6.5 && doc.getTextWidth(name) > COLS[0] - 12) { size -= 0.5; doc.setFontSize(size); }
+          doc.text(name, x0 + 6, y + 10.4);
+          doc.setFontSize(10);
+          doc.text(String(r.table), x0 + COLS[0] + COLS[1] / 2, y + 10.4, { align: 'center' });
+          if (r.letter) doc.text(r.letter, x0 + COLS[0] + COLS[1] + COLS[2] / 2, y + 10.4, { align: 'center' });
+          y += ROW;
+        });
+        doc.setDrawColor('#000000');
+        doc.setLineWidth(0.8);
+        doc.line(x0, y, x0 + tw, y);
+      }
+      doc.setDrawColor('#000000');
+      doc.setLineWidth(0.8);
+      doc.line(x0, TOP, x0, y);
+      doc.line(x0 + tw, TOP, x0 + tw, y);
+      doc.setDrawColor('#7F7F7F');
+      doc.setLineWidth(0.4);
+      doc.line(x0 + COLS[0], TOP, x0 + COLS[0], y);
+      doc.line(x0 + COLS[0] + COLS[1], TOP, x0 + COLS[0] + COLS[1], y);
+
+      doc.setTextColor('#555555');
+      doc.setFontSize(8);
+      doc.text(footer, M, H - 36);
+      doc.text('Page ' + (pi + 1) + ' of ' + pages.length, W - M, H - 36, { align: 'right' });
+    });
+    doc.setProperties({ title: heading, subject: sub });
+    return doc;
+  }
+
+  function seatingCsv() {
+    const taCols = S.seat ? S.seat.taCols : [];
+    const rows = [['Section', 'Table', 'Group', 'Student', 'Canvas ID', 'SIS User ID', 'SIS Login ID', 'Canvas section', 'Keep apart', ...taCols]];
+    const partners = new Map();
+    for (const [a, b] of S.apart) {
+      if (!S.byKey.has(a) || !S.byKey.has(b)) continue;
+      if (!partners.has(a)) partners.set(a, []);
+      if (!partners.has(b)) partners.set(b, []);
+      partners.get(a).push(S.byKey.get(b).name);
+      partners.get(b).push(S.byKey.get(a).name);
+    }
+    const line = (sec, table, letter, st) => {
+      const ta = S.seat && table !== '' ? (S.seat.taByTable.get(sec + '|' + table) || {}) : {};
+      const bySec = S.seat ? (S.seat.taBySec.get(sec) || {}) : {};
+      rows.push([sec, table, letter, st.name, st.id, st.sis, st.login, st.canvasSection,
+        (partners.get(st.key) || []).join('; '), ...taCols.map(c => /(^|\s)ta$/i.test(c) ? (ta[c] || '') : (bySec[c] || ''))]);
+    };
+    for (const sec of S.sections) {
+      const r = S.result.sections[sec];
+      if (!r) continue;
+      for (const block of handoutBlocks(sec)) {
+        for (const x of block) line(sec, x.table, x.letter, S.byKey.get(x.key));
+      }
+      r.unplaced.map(k => S.byKey.get(k)).sort(byName).forEach(st => line(sec, '', '', st));
+    }
+    return toCsv(rows);
+  }
+
+  function download(name, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // ------------------------------------------------------------ drawing the page
+
+  function renderExportInfo() {
+    const box = $('exportInfo');
+    if (!S.exp) { put(box); return; }
+    const kinds = Object.keys(S.exp.kinds).sort();
+    const counts = S.sections.map(sec => shortName(sec) + ' (' + S.inSection[sec].length + ')').join(' · ');
+    const total = S.sections.reduce((a, sec) => a + S.inSection[sec].length, 0);
+    const left = S.exp.skipped.concat(S.exp.unsectioned);
+    put(box, 
+      h('p', {}, h('b', {}, plural(total, 'student')), ' in ', plural(S.sections.length, S.kind + ' section'), ': ', counts),
+      kinds.length > 1 ? h('p', { class: 'note' }, 'Group students by their ',
+        h('select', { id: 'kind', 'aria-label': 'Kind of section', onchange: e => { S.kind = e.target.value; afterExport(); } },
+          kinds.map(k => h('option', { value: k, selected: k === S.kind }, k + ' (' + plural(S.exp.kinds[k].size, 'section') + ')'))),
+        ' section.') : null,
+      left.length ? h('p', { class: 'note' }, 'Left out: ' + left.map(x => x.name + ' (' + x.why + ')').join('; ') + '.') : null
+    );
+  }
+
+  function renderSeatInfo() {
+    const box = $('seatInfo');
+    if (!S.seatFile) { put(box); return; }
+    if (!S.exp) { put(box, h('p', { class: 'note' }, 'Seating file read: ' + plural(S.seatFile.rows.length, 'student') + '. Now choose the Canvas export.')); return; }
+    const s = S.seat;
+    const list = (rows, f) => rows.map(f).join('; ');
+    put(box, 
+      h('p', {}, h('b', {}, 'Current seating: '), plural(s.kept.length, 'student') + ' still in their seat · ' +
+        plural(s.newcomers.length, 'student') + ' to seat (new, switched, or without a table)'),
+      s.gone.length ? h('p', { class: 'note' }, 'Not in the Canvas export any more (left out): ' + list(s.gone, r => r.name) + '.') : null,
+      s.switched.length ? h('p', { class: 'note' }, 'Switched section (seated again in the new one): ' +
+        list(s.switched, r => r.name + ' ' + (shortName(r.sec) || r.sectionRaw || '?') + ' → ' + shortName(r.st.section)) + '.') : null,
+      s.rows.some(r => r.status === 'duplicate') ? h('p', { class: 'note' }, 'Listed twice in the seating file (second row ignored): ' +
+        list(s.rows.filter(r => r.status === 'duplicate'), r => r.name) + '.') : null
+    );
+  }
+
+  function renderRooms() {
+    const box = $('rooms');
+    put(box, ...S.rooms.map((room, ri) => {
+      const tables = tablesOf(room);
+      const seats = tables.reduce((a, x) => a + x.seats, 0);
+      const num = (v, lab, on) => h('input', { type: 'number', min: '1', max: lab === 'Seats' ? '30' : '500', value: v, 'aria-label': lab, onchange: on });
+      return h('div', { class: 'room' },
+        h('input', { type: 'text', class: 'name', value: room.name, 'aria-label': 'Room name',
+          onchange: e => { room.name = e.target.value.trim() || 'Room ' + (ri + 1); changed(true); } }),
+        room.ranges.map((rg, gi) => h('div', { class: 'range' },
+          'Tables', num(rg[0], 'First table', e => { rg[0] = Math.max(1, parseInt(e.target.value, 10) || 1); changed(true); }),
+          'to', num(rg[1], 'Last table', e => { rg[1] = Math.max(1, parseInt(e.target.value, 10) || 1); changed(true); }),
+          '·', num(rg[2], 'Seats', e => { rg[2] = Math.max(1, parseInt(e.target.value, 10) || 1); changed(true); }), 'seats each',
+          room.ranges.length > 1 ? h('button', { type: 'button', class: 'link', 'aria-label': 'Remove these tables',
+            onclick: () => { room.ranges.splice(gi, 1); changed(true); } }, 'remove') : null)),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn small', onclick: () => {
+            const last = tables.length ? tables[tables.length - 1].t : 0;
+            room.ranges.push([last + 1, last + 4, 4]);
+            changed(true);
+          } }, '+ More tables'),
+          S.rooms.length > 1 ? h('button', { type: 'button', class: 'link', onclick: () => {
+            S.rooms.splice(ri, 1);
+            for (const sec of Object.keys(S.cfg)) {
+              if (S.cfg[sec].room === ri) S.cfg[sec].room = 0;
+              else if (S.cfg[sec].room > ri) S.cfg[sec].room--;
+            }
+            changed(true);
+          } }, 'Remove room') : null),
+        h('div', { class: 'cap' }, plural(tables.length, 'table') + ', ' + plural(seats, 'seat')));
+    }));
+  }
+
+  function renderSections() {
+    const box = $('sections');
+    if (!S.exp) { put(box, h('tbody', {}, h('tr', {}, h('td', { class: 'note' }, 'The sections appear here once you choose a Canvas export.')))); return; }
+    put(box, 
+      h('thead', {}, h('tr', {}, ['Section', 'Students', 'Room', 'Group size', 'How it fits'].map(x => h('th', {}, x)))),
+      h('tbody', {}, S.sections.map(sec => {
+        const c = S.cfg[sec];
+        const p = planSection(sec);
+        let fit;
+        if (!p.tables.length) fit = h('span', { class: 'errtext' }, 'This room has no tables.');
+        else if (p.short) {
+          fit = h('span', { class: 'errtext' }, describeSizes(p.sizes) + ', but only ' + (p.n - p.short) + ' of ' + p.n +
+            ' students fit (' + plural(p.seats, 'seat') + (p.seats >= p.n ? '; groups this size don\'t pack into these tables' : '') + ').');
+        } else fit = h('span', {}, describeSizes(p.sizes) + ' at ' + p.used + ' of ' + plural(p.tables.length, 'table'));
+        return h('tr', {},
+          h('td', {}, h('b', {}, shortName(sec)), sec !== shortName(sec) ? h('span', { class: 'note' }, ' ' + sec) : null),
+          h('td', {}, String(p.n)),
+          h('td', {}, h('select', { 'aria-label': 'Room for ' + sec, onchange: e => { c.room = Number(e.target.value); changed(true); } },
+            S.rooms.map((room, ri) => h('option', { value: ri, selected: ri === c.room }, room.name)))),
+          h('td', {}, h('input', { type: 'number', min: '1', max: '12', value: c.size, 'aria-label': 'Group size for ' + sec,
+            onchange: e => { c.size = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 3)); changed(true); } })),
+          h('td', {}, fit));
+      })));
+  }
+
+  function renderRules() {
+    $('avoidOld').checked = !!S.opts.avoidOld && !!S.seat;
+    $('avoidOld').disabled = !S.seat;
+    $('avoidOldNote').textContent = S.seat
+      ? 'From the current seating: ' + plural(S.seat.oldPairs.size, 'pair') + ' of old groupmates.'
+      : 'Choose the current seating in step 1 to use this.';
+    const pairs = $('pairs');
+    const name = k => { const s = S.byKey.get(k); return s ? s.name + ' (' + shortName(s.section || '?') + ')' : null; };
+    const shown = S.apart.filter(([a, b]) => name(a) && name(b));
+    put(pairs, ...(shown.length ? shown.map(([a, b]) => h('li', {}, name(a) + ' and ' + name(b),
+      h('button', { type: 'button', class: 'link', onclick: () => {
+        S.apart = S.apart.filter(([x, y]) => pairKey(x, y) !== pairKey(a, b));
+        changed(false);
+      } }, 'remove'))) : [h('li', { class: 'note' }, 'None yet.')]));
+    put($('studentList'), ...(S.exp ? S.exp.students.filter(s => s.section).slice().sort(byName)
+      .map(s => h('option', { value: s.name + ' (' + shortName(s.section) + ')' })) : []));
+
+    $('spreadAbsent').checked = !!S.opts.spreadAbsent;
+    $('absentMin').value = S.opts.absentMin;
+    $('colFilter').value = S.opts.colFilter;
+    const cols = $('cols');
+    if (!S.exp) {
+      put(cols, h('span', { class: 'note' }, 'The Canvas export\'s assignment columns appear here.'));
+      $('absentNote').textContent = '';
+      return;
+    }
+    put(cols, ...(S.exp.cols.length ? S.exp.cols.map(col => h('label', {},
+      h('input', { type: 'checkbox', checked: S.absentCols.has(col), onchange: e => {
+        if (e.target.checked) S.absentCols.add(col); else S.absentCols.delete(col);
+        renderAbsentNote();
+      } }), col)) : [h('span', { class: 'note' }, 'This export has no assignment columns.')]));
+    renderAbsentNote();
+  }
+
+  function renderAbsentNote() {
+    if (!S.exp) return;
+    const n = S.sections.reduce((a, sec) => a + (S.inSection[sec].filter(s => zeros(s) >= S.opts.absentMin).length), 0);
+    $('absentNote').textContent = plural(S.absentCols.size, 'column') + ' ticked · ' +
+      plural(n, 'student') + ' with ' + S.opts.absentMin + ' or more zeros in them.';
+  }
+
+  function renderGo() {
+    $('goNew').disabled = !S.exp;
+    $('goAdd').disabled = !S.seat;
+    $('goNote').textContent = !S.exp ? 'Choose a Canvas export first.'
+      : !S.seat ? 'A new seating places everyone. To add new students without moving anyone, choose the current seating in step 1.'
+        : 'A new seating places everyone again. Adding keeps everyone in the current seating where they are.';
+  }
+
+  function renderResults() {
+    const box = $('results');
+    if (!S.result) { put(box); renderFiles(); return; }
+    if (!S.result.sections[S.view]) S.view = S.sections.find(sec => S.result.sections[sec]) || '';
+    const per = {};
+    for (const sec of S.sections) if (S.result.sections[sec]) per[sec] = issues(sec);
+    const tabs = h('div', { class: 'tabs', role: 'tablist' }, S.sections.filter(sec => per[sec]).map(sec =>
+      h('button', { type: 'button', class: 'tab', 'aria-current': String(sec === S.view),
+        onclick: () => { S.view = sec; S.picked = null; renderResults(); } },
+        shortName(sec), per[sec].errors.length || per[sec].warns.length ? h('span', { class: 'dot' }, ' •') : null)));
+    const sec = S.view, r = S.result.sections[sec], iss = per[sec];
+    const added = S.result.mode === 'add' ? new Set(S.seat.newcomers.map(s => s.key)) : new Set();
+    const absent = absentees(sec);
+    const stu = k => {
+      const st = S.byKey.get(k);
+      const z = absent.has(k) ? zeros(st) : 0;
+      return h('button', { type: 'button', class: 'stu' + (iss.bad.has(k) ? ' bad' : '') + (S.picked && S.picked.key === k ? ' picked' : ''),
+        'data-key': k, title: 'Click, then click another student, to swap them' },
+        st.name, added.has(k) ? h('span', { class: 'tag' }, 'new') : null,
+        z ? h('span', { class: 'abs', title: z + ' zeros' }, '● ' + z) : null);
+    };
+    const byTable = new Map();
+    for (const gr of r.groups) { if (!byTable.has(gr.table)) byTable.set(gr.table, []); byTable.get(gr.table).push(gr); }
+    const seats = new Map(tablesOf(S.rooms[S.cfg[sec].room]).map(x => [x.t, x.seats]));
+    const cards = [...byTable.keys()].sort((a, b) => a - b).map(t => {
+      const list = byTable.get(t).slice().sort((a, b) => a.letter.localeCompare(b.letter));
+      const n = list.reduce((a, x) => a + x.members.length, 0);
+      return h('div', { class: 'tcard' + (seats.get(t) === n ? ' full' : '') },
+        h('div', { class: 'thead' }, 'Table ' + t, h('span', {}, n + (seats.has(t) ? ' / ' + seats.get(t) : '') + ' seats')),
+        list.map(gr => h('div', { class: 'grp' },
+          gr.letter ? h('div', { class: 'grp-label' }, 'Group ' + gr.letter) : null,
+          gr.members.map(k => S.byKey.get(k)).sort(byName).map(st => stu(st.key)))));
+    });
+    const mode = S.result.mode === 'new' ? 'New seating' : 'Current seating with new students added';
+    put(box, 
+      h('h3', {}, mode),
+      h('p', { class: 'note' }, 'Click a student, then another, to swap them (within a section).' +
+        (S.result.mode === 'new' ? ' Not happy with it? Make a new seating again for a different shuffle.' : '')),
+      tabs,
+      iss.errors.length ? h('div', { class: 'box err' }, h('ul', {}, iss.errors.map(x => h('li', {}, x)))) : null,
+      iss.warns.length ? h('div', { class: 'box warn' }, h('ul', {}, iss.warns.map(x => h('li', {}, x)))) : null,
+      r.notes.length ? h('div', { class: 'box warn' }, h('ul', {}, r.notes.map(x => h('li', {}, x)))) : null,
+      !iss.errors.length && !iss.warns.length ? h('p', { class: 'ok' }, '✓ Section ' + shortName(sec) + ' follows every rule.') : null,
+      iss.info.map(x => h('p', { class: 'note' }, x)),
+      h('div', { class: 'tables' }, cards),
+      r.unplaced.length ? h('div', { class: 'unseated' }, h('h3', {}, 'No seat'), h('div', { class: 'tcard' }, r.unplaced.map(stu))) : null
+    );
+    renderFiles();
+  }
+
+  function renderFiles() {
+    const box = $('files');
+    if (!S.result) { put(box, h('p', {}, 'Make a seating in step 4 first.')); return; }
+    const libs = window.jspdf && window.JSZip;
+    const secs = S.sections.filter(sec => S.result.sections[sec]);
+    const unseated = secs.reduce((a, sec) => a + S.result.sections[sec].unplaced.length, 0);
+    const odd = S.exp.students.filter(s => s.section && !PDF_OK.test(s.name)).map(s => s.name);
+    put(box, 
+      h('p', {}, 'Heading: ', h('b', {}, fill(S.names.heading, secs[0])), ' · ', fill(S.names.sub, secs[0])),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn primary', disabled: !libs, onclick: downloadAll }, 'All handouts (.zip)'),
+        h('button', { type: 'button', class: 'btn', onclick: () => download(fileName('{course} {set} seating', '', '.csv'),
+          new Blob(['﻿' + seatingCsv()], { type: 'text/csv;charset=utf-8' })) }, 'Seating file (.csv)')),
+      h('p', {}, 'One section at a time: ', secs.map(sec => h('button', { type: 'button', class: 'btn small', disabled: !libs,
+        onclick: () => download(fileName(S.names.file, sec, '.pdf'), handoutPdf(sec).output('blob')) }, fileName(S.names.file, sec, '.pdf')))),
+      !libs ? h('p', { class: 'errtext' }, 'The PDF maker didn\'t load (no internet?). Reload the page to try again; the seating file still works.') : null,
+      unseated ? h('p', { class: 'errtext' }, plural(unseated, 'student has', 'students have') + ' no seat and won\'t be on the handouts.') : null,
+      odd.length ? h('p', { class: 'note' }, 'These names have letters the handout font can\'t print, so they print with a ? or without accents: ' + odd.join('; ') + '.') : null
+    );
+  }
+
+  async function downloadAll() {
+    const zip = new window.JSZip();
+    for (const sec of S.sections) {
+      if (!S.result.sections[sec]) continue;
+      zip.file(fileName(S.names.file, sec, '.pdf'), handoutPdf(sec).output('arraybuffer'));
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    download(fileName('{course} {set} handouts', '', '.zip'), blob);
+  }
+
+  // ------------------------------------------------------------ events
+
+  // A change event can fire while a redraw is removing the focused box (it fires on blur), so redraws wait a tick.
+  let redraw = null;
+  function changed(structural) {
+    save();
+    if (!redraw) redraw = { rooms: false };
+    if (structural) redraw.rooms = true;
+    if (redraw.timer) return;
+    redraw.timer = setTimeout(() => {
+      const r = redraw;
+      redraw = null;
+      if (r.rooms) renderRooms();
+      renderSections();
+      renderRules();
+      renderResults();
+    }, 0);
+  }
+
+  function afterExport() {
+    sectionize();
+    if (!S.absentCols.size || ![...S.absentCols].every(c => S.exp.cols.includes(c))) guessAbsentCols();
+    matchSeating();
+    S.result = null;
+    renderExportInfo();
+    renderSeatInfo();
+    renderSections();
+    renderRules();
+    renderGo();
+    renderResults();
+    save();
+  }
+
+  function wireDrop(dropId, inputId, nameId, onText) {
+    const drop = $(dropId), input = $(inputId);
+    const take = file => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          onText(String(reader.result));
+          $(nameId).textContent = file.name;
+        } catch (e) {
+          $(nameId).textContent = '';
+          alert(file.name + ': ' + e.message);
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.addEventListener('change', () => { take(input.files[0]); input.value = ''; });
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files[0]); });
+  }
+
+  function studentFromInput(v) {
+    v = v.trim();
+    if (!v || !S.exp) return null;
+    const m = /^(.*)\s\(([^()]*)\)$/.exec(v);
+    const nm = nameKey(m ? m[1] : v), sec = m ? m[2] : '';
+    const hits = S.exp.students.filter(s => s.section && nameKey(s.name) === nm && (!sec || shortName(s.section) === sec || s.section === sec));
+    return hits.length === 1 ? hits[0] : null;
+  }
+
+  function init() {
+    load();
+    wireDrop('dropExport', 'fileExport', 'nameExport', text => {
+      S.exp = readExport(text);
+      if (!S.kind || !S.exp.kinds[S.kind]) S.kind = defaultKind(S.exp.kinds);
+      afterExport();
+    });
+    wireDrop('dropSeat', 'fileSeat', 'nameSeat', text => {
+      S.seatFile = readSeating(text);
+      matchSeating();
+      renderSeatInfo();
+      renderRules();
+      renderGo();
+    });
+
+    document.querySelectorAll('input[name="leftover"]').forEach(x => {
+      x.checked = x.value === S.opts.leftover;
+      x.addEventListener('change', () => { S.opts.leftover = x.value; changed(false); });
+    });
+    document.querySelectorAll('input[name="spread"]').forEach(x => {
+      x.checked = (x.value === 'spread') === !!S.opts.spread;
+      x.addEventListener('change', () => { S.opts.spread = x.value === 'spread'; changed(false); });
+    });
+    $('addRoom').addEventListener('click', () => {
+      S.rooms.push({ name: 'Room ' + (S.rooms.length + 1), ranges: [[1, 10, 6]] });
+      changed(true);
+    });
+    $('avoidOld').addEventListener('change', e => { S.opts.avoidOld = e.target.checked; changed(false); });
+    $('spreadAbsent').addEventListener('change', e => { S.opts.spreadAbsent = e.target.checked; changed(false); });
+    $('absentMin').addEventListener('change', e => { S.opts.absentMin = Math.max(1, parseInt(e.target.value, 10) || 3); changed(false); });
+    $('colFilter').addEventListener('input', e => { S.opts.colFilter = e.target.value; save(); });
+    $('colPick').addEventListener('click', () => {
+      if (!S.exp) return;
+      const f = S.opts.colFilter.trim().toLowerCase();
+      if (!f) return;
+      S.exp.cols.filter(c => c.toLowerCase().includes(f)).forEach(c => S.absentCols.add(c));
+      renderRules();
+    });
+    $('colNone').addEventListener('click', () => { S.absentCols.clear(); renderRules(); });
+    $('addPair').addEventListener('click', () => {
+      const a = studentFromInput($('apartA').value), b = studentFromInput($('apartB').value);
+      if (!a || !b) { alert('Pick both students from the list (start typing a name).'); return; }
+      if (a.key === b.key) { alert('Those are the same student.'); return; }
+      addApart(a.key, b.key);
+      $('apartA').value = '';
+      $('apartB').value = '';
+      changed(false);
+    });
+
+    $('goNew').addEventListener('click', () => {
+      S.result = newSeating();
+      S.picked = null;
+      renderResults();
+      $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('goAdd').addEventListener('click', () => {
+      S.result = addStudents();
+      S.picked = null;
+      renderResults();
+      $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('results').addEventListener('click', e => {
+      const b = e.target.closest('.stu');
+      if (!b) return;
+      const key = b.dataset.key;
+      if (!S.picked) S.picked = { sec: S.view, key };
+      else if (S.picked.key === key) S.picked = null;
+      else { swap(S.view, S.picked.key, key); S.picked = null; }
+      renderResults();
+    });
+
+    const fields = { nmCourse: 'course', nmSet: 'set', nmDate: 'date', nmFile: 'file', nmHeading: 'heading', nmSub: 'sub', nmFooter: 'footer' };
+    for (const [id, k] of Object.entries(fields)) {
+      $(id).value = S.names[k];
+      $(id).addEventListener('input', e => { S.names[k] = e.target.value; save(); renderFiles(); });
+    }
+    window.addEventListener('load', renderFiles);   // the PDF scripts load after this one
+
+    renderRooms();
+    renderSections();
+    renderRules();
+    renderGo();
+    renderResults();
+  }
+
+  function swap(sec, a, b) {
+    const r = S.result.sections[sec];
+    const where = k => {
+      for (const gr of r.groups) { const i = gr.members.indexOf(k); if (i >= 0) return [gr.members, i]; }
+      const i = r.unplaced.indexOf(k);
+      return i >= 0 ? [r.unplaced, i] : null;
+    };
+    const wa = where(a), wb = where(b);
+    if (!wa || !wb) return;
+    [wa[0][wa[1]], wb[0][wb[1]]] = [wb[0][wb[1]], wa[0][wa[1]]];
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
