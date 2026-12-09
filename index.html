@@ -279,7 +279,7 @@
     <fieldset>
       <legend>When a section doesn't split evenly into groups</legend>
       <div class="choices">
-        <label><input type="radio" name="leftover" value="bigger"> Make some groups one bigger (e.g. 3s and 4s)</label>
+        <label><input type="radio" name="leftover" value="bigger"> Make some groups one bigger (e.g. 3s and 4s; more 4s when that's the only way everyone fits)</label>
         <label><input type="radio" name="leftover" value="smaller"> Make some groups one smaller (e.g. 3s and 2s)</label>
       </div>
     </fieldset>
@@ -1288,6 +1288,38 @@
     return { members, unplaced };
   }
 
+  /** Students these group sizes leave without a seat, with the tables split into these blocks. */
+  function shortOf(sizes, blocks, last) {
+    const asg = assignBlocks(sizes, blocks, last);
+    let short = asg.unplaced.reduce((a, i) => a + sizes[i], 0);
+    blocks.forEach((b, bi) => {
+      const list = asg.members[bi].map(i => sizes[i]).sort((x, y) => y - x);
+      short += packTables(list, b.tables, S.opts.spread).unplaced.reduce((a, k) => a + list[k], 0);
+    });
+    return short;
+  }
+
+  /** When the groups don't all fit, makes more of them one bigger than the group size (never more than one over):
+   * three groups of 4 hold what four groups of 3 do, at fewer places, and a table with room for two groups of 4 takes
+   * them. Just enough to seat everyone, or as many as it can. Only when leftovers make groups bigger (step 2). */
+  function fitGroups(plan, n, g, blocks, last) {
+    const sizes0 = plan.sizes;
+    if (S.opts.leftover !== 'bigger' || !sizes0.length || sizes0.some(x => x !== g && x !== g + 1)) return plan;
+    let best = { plan, short: shortOf(sizes0, blocks, last) };
+    if (!best.short) return plan;
+    const b0 = sizes0.filter(x => x === g + 1).length;
+    let worse = 0;
+    for (let b = b0 + g; (g + 1) * b <= n && worse < 3; b += g) {
+      const a = (n - (g + 1) * b) / g;
+      if (!Number.isInteger(a)) break;
+      const sizes = new Array(b).fill(g + 1).concat(new Array(a).fill(g));
+      const short = shortOf(sizes, blocks, last);
+      if (short < best.short) { best = { plan: { sizes, ghosts: plan.ghosts, extra: b - b0 }, short }; worse = 0; } else worse++;
+      if (!short) break;
+    }
+    return best.plan;
+  }
+
   /** Everything about how a section fits its room: group sizes, blocks, and the group slots at tables. */
   function layout(sec) {
     const people = S.inSection[sec] || [];
@@ -1295,10 +1327,10 @@
     const c = S.cfg[sec];
     const tables = tablesOf(S.rooms[c.room]);
     const ghostsWanted = people.filter(s => markOf(s.key).ghost).length;
-    const plan = groupPlan(n, c.size, S.opts.leftover, ghostsWanted);
-    const sizes = plan.sizes;
     const blocks = blocksOf(sec, tables);
     const last = lastLoads(sec, blocks);
+    const plan = fitGroups(groupPlan(n, c.size, S.opts.leftover, ghostsWanted), n, c.size, blocks, last);
+    const sizes = plan.sizes;
     const asg = assignBlocks(sizes, blocks, last);
     const slots = [];
     let short = asg.unplaced.reduce((a, i) => a + sizes[i], 0);
@@ -1328,7 +1360,7 @@
         groups: list.length - p.unplaced.length, last: last ? last[bi] : null };
     });
     slots.sort((a, b) => a.table - b.table);
-    return { n, sizes, ghosts: plan.ghosts, ghostsWanted, tables, blocks: info, slots, short,
+    return { n, sizes, ghosts: plan.ghosts, extra: plan.extra || 0, ghostsWanted, tables, blocks: info, slots, short,
       seats: tables.reduce((a, x) => a + x.seats, 0), used: new Set(slots.map(s => s.table)).size };
   }
 
@@ -1689,9 +1721,7 @@
         cands = groups.filter(gr => gr.members.length < g + 1 && fits(key, gr, names))
           .sort((a, b) => a.members.length - b.members.length || free(b.table) - free(a.table));
         if (cands.length) { cands[0].members.push(key); return true; }
-        // 4. any open seat
-        cands = groups.filter(gr => fits(key, gr, names)).sort((a, b) => a.members.length - b.members.length);
-        if (cands.length) { cands[0].members.push(key); return true; }
+        // Never more than one over: a student with no such place is left for you to seat (a warning says who).
         return false;
       };
 
@@ -2227,6 +2257,9 @@
             (p.ghosts ? ' A bigger group can need a table to itself, so seating students who never come as extra members ' +
               'takes room: turning that rule off in step 3 fits more.' : ''));
         } else fit = h('span', {}, describeSizes(p.sizes) + ' at ' + p.used + ' of ' + plural(p.tables.length, 'table'));
+        const bigger = p.extra ? h('span', { class: 'fitline' }, p.extra + ' more group' + (p.extra === 1 ? '' : 's') + ' of ' + (c.size + 1) +
+          ' than the leftovers need, so ' + (p.short ? 'more students fit' : 'everyone fits') +
+          ' (fewer, bigger groups need fewer places at the tables).') : null;
         const loads = p.blocks.map(b => b.students);
         return h('tr', {},
           h('td', {}, h('b', {}, shortName(sec)), sec !== shortName(sec) ? h('span', { class: 'note' }, ' ' + sec) : null),
@@ -2237,7 +2270,7 @@
             onchange: e => { c.size = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 3)); changed(true); } })),
           h('td', {}, h('input', { type: 'text', class: 'blocks-in', value: c.blocks || '', placeholder: 'e.g. 7, or 1-4, 5-9',
             'aria-label': 'Table blocks for ' + sec, onchange: e => { c.blocks = e.target.value.trim(); changed(true); } })),
-          h('td', {}, fit,
+          h('td', {}, fit, bigger,
             p.ghostsWanted ? h('span', { class: 'fitline' }, plural(p.ghosts, 'student') + ' who never come' + (p.ghosts === 1 ? 's' : '') +
               ' seated as an extra member' + (p.ghosts < p.ghostsWanted ? ' (' + (p.ghostsWanted - p.ghosts) + ' more than there are groups to add them to)' : '')) : null,
             p.blocks.length > 1 ? h('span', { class: 'fitline' }, plural(p.blocks.length, 'block') + ' (' +

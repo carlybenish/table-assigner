@@ -19,7 +19,9 @@ an internet connection to make PDFs.
    which tables hold one group only, and (optionally) which tables are the front, middle and back. Give each
    section a room, a group size and, if you like, table blocks (one per TA or UA) that should hold about
    the same number of students; the fuller blocks rotate from one seating to the next. A table with two or
-   more groups labels them A, B, C. Save the settings to a file to share them or move them to another computer.
+   more groups labels them A, B, C. When the groups don't all fit and leftovers make groups bigger, it makes just
+   enough more groups one bigger (3s and 4s, never 5s) so everyone fits. Save the settings to a file to share them or
+   move them to another computer.
 3. **Rules for a new seating.** Each is a setting you can turn off:
    - nobody shares a group with anyone they've been in a group with before (any earlier set);
    - no two similar first names at one table;
