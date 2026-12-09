@@ -74,7 +74,7 @@
     margin-bottom: 16px;
   }
   .card > h2 { margin: 0 0 12px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
-  .num {
+  h2 .num {
     display: inline-grid; place-items: center;
     width: 26px; height: 26px; border-radius: 50%;
     background: var(--accent); color: var(--accent-ink); font-size: 14px;
@@ -183,8 +183,33 @@
   .stu.picked { background: var(--pick); border-color: var(--warn); }
   .stu.bad { color: var(--err); font-weight: 600; }
   .stu .tag { font-size: 11.5px; color: var(--accent); font-weight: 600; margin-left: 4px; }
-  .stu .abs { font-size: 11.5px; color: var(--warn); margin-left: 4px; }
+  .stu .flag { font-size: 11px; color: var(--warn); margin-left: 4px; white-space: nowrap; }
   .unseated { margin-top: 12px; }
+  .room .extra { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .room .extra label { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  .room .extra input[type="text"] { flex: 1; min-width: 0; }
+  .room .extra .lab { width: 58px; color: var(--muted); }
+  .blocks-in { width: 150px; }
+  .fitline { display: block; font-size: 13px; color: var(--muted); }
+  .kinds .cols label { align-items: center; }
+  .kinds select { font-size: 12.5px; padding: 1px 4px; }
+  .defs { margin: 10px 0 0; padding-left: 18px; }
+  .defs li { margin: 6px 0; }
+  .defs input[type="number"] { width: 56px; }
+  .balance { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 12px 0; }
+  .balance > summary { cursor: pointer; font-weight: 600; }
+  .balance h4 { margin: 12px 0 4px; font-size: 14px; }
+  .checks { list-style: none; padding: 0; margin: 6px 0; font-size: 14px; }
+  .checks li { padding: 2px 0; }
+  .checks .y { color: var(--ok); font-weight: 700; display: inline-block; width: 18px; }
+  .checks .n { color: var(--err); font-weight: 700; display: inline-block; width: 18px; }
+  .checks .i { color: var(--muted); display: inline-block; width: 18px; }
+  table.grid.small td, table.grid.small th { padding: 3px 8px; font-size: 13px; }
+  table.grid td.num, table.grid th.num { text-align: right; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: var(--accent-soft); }
+  tr.current td { font-weight: 600; }
+  .busy { color: var(--accent); font-weight: 600; }
 
   .fields { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; max-width: 640px; }
   .fields label { font-weight: 600; font-size: 14px; }
@@ -214,7 +239,9 @@
       <label class="drop" id="dropExport">
         <input type="file" accept=".csv,text/csv" id="fileExport">
         <b>Canvas gradebook export</b> (.csv)<br>
-        <span class="note">Canvas → Grades → Export → Export entire gradebook. Drop it here or click.</span>
+        <span class="note">Canvas → Grades → Export → Export entire gradebook. Drop it here or click.
+          A roster file with Student, ID and Section columns works too, but it has no grades, so the
+          rules about struggling students are off.</span>
         <span class="file" id="nameExport"></span>
       </label>
       <label class="drop" id="dropSeat">
@@ -232,12 +259,22 @@
   <section class="card">
     <h2><span class="num">2</span> Rooms and groups</h2>
     <p class="note">Describe each room's tables. Tables are numbered; give each range its number of seats.
-      A table holds as many groups as fit, and a table with two or more groups labels them A, B, C.</p>
+      A table holds as many groups as fit, and a table with two or more groups labels them A, B, C.
+      A table marked "one group only" never gets a second group. Front, middle and back are used by the
+      room-part rule in step 3.</p>
     <div class="rooms" id="rooms"></div>
-    <p><button type="button" class="btn small" id="addRoom">+ Add a room</button></p>
+    <p class="row"><button type="button" class="btn small" id="addRoom">+ Add a room</button>
+      <span class="note" style="margin-left:auto">Rooms, sections and rules are kept in this browser.</span>
+      <button type="button" class="btn small" id="saveSettings">Save settings to a file</button>
+      <label class="btn small" style="position:relative">Load settings<input type="file" accept=".json,application/json"
+        id="loadSettings" style="position:absolute;width:1px;height:1px;opacity:0"></label></p>
 
     <h3>Sections</h3>
     <div class="scroll"><table class="grid" id="sections"></table></div>
+    <p class="note">Table blocks: one per TA or UA, if each covers a run of tables. Type how many (the tables split
+      evenly, extras at the end) or the tables in each (1-4, 5-9, 10-13). Each block gets about the same number of
+      students, and with the current seating loaded, the blocks that were fuller last time get fewer this time.
+      Leave it blank for one block.</p>
 
     <fieldset>
       <legend>When a section doesn't split evenly into groups</legend>
@@ -258,8 +295,17 @@
   <section class="card">
     <h2><span class="num">3</span> Rules for a new seating</h2>
     <div class="rule">
-      <label class="check"><input type="checkbox" id="avoidOld"> Nobody shares a group with someone from their current group</label>
+      <label class="check"><input type="checkbox" id="avoidOld"> Nobody shares a group with anyone they've been in a group with before</label>
       <div class="body note" id="avoidOldNote"></div>
+    </div>
+    <div class="rule">
+      <label class="check"><input type="checkbox" id="namesRule"> No two students with the same or a similar first name at one table</label>
+      <div class="body note">Checks both groups at a table. "Similar" is broad, to make grading easier: Conor and Connor,
+        Andrew and Andy, Elise and Elle, Caitlin and Katelyn.</div>
+    </div>
+    <div class="rule">
+      <label class="check"><input type="checkbox" id="partsRule"> Nobody sits in the same part of the room (front, middle, back) in every set</label>
+      <div class="body note" id="partsNote"></div>
     </div>
     <div class="rule">
       <div class="check">Keep these students apart (never the same group or table)</div>
@@ -275,21 +321,51 @@
         <p class="note">Saved in the seating file, so they carry over to the next seating.</p>
       </div>
     </div>
-    <div class="rule">
-      <label class="check"><input type="checkbox" id="spreadAbsent"> Spread frequent absentees, one per group (in the bigger groups when there are any)</label>
+    <div class="rule kinds">
+      <label class="check"><input type="checkbox" id="spreadLow"> Spread out students who are struggling (needs a gradebook export with grades)</label>
       <div class="body">
-        <div class="row note">
-          A student counts as a frequent absentee with at least
-          <input type="number" id="absentMin" min="1" max="50" aria-label="Zeros needed">
-          zeros in the columns ticked below.
-        </div>
-        <div class="row" style="margin-top:6px">
-          <input type="text" id="colFilter" placeholder="e.g. Discussion" aria-label="Column name contains" style="width:200px">
-          <button type="button" class="btn small" id="colPick">Tick the columns containing this</button>
-          <button type="button" class="btn small" id="colNone">Untick all</button>
-        </div>
+        <p class="note">Each grade column is a DA (attendance), homework, an exam, or not used. The page guesses from
+          the column names; change any it got wrong.</p>
         <div class="cols" id="cols"></div>
-        <p class="note" id="absentNote"></p>
+        <div class="row note" style="margin-top:6px">
+          Set every column containing
+          <input type="text" id="colFilter" placeholder="e.g. Quiz" aria-label="Column name contains" style="width:140px">
+          to <select id="colKindAll" aria-label="Kind of column">
+            <option value="da">DA</option><option value="hw">Homework</option><option value="exam">Exam</option><option value="">Not used</option>
+          </select>
+          <button type="button" class="btn small" id="colApply">Set</button>
+        </div>
+        <ul class="defs note">
+          <li><b>Chronic absentee</b>: a zero on at least
+            <input type="number" id="absentPct" min="1" max="100" aria-label="Percent of DAs"> % of the DAs held so far.
+            <label class="check"><input type="checkbox" id="blankZero"> Count a blank DA grade as a zero</label> (EX is always excused.)</li>
+          <li><b>Behind on homework</b>: not an absentee, but lost at least
+            <input type="number" id="behindPct" min="1" max="100" aria-label="Percent of homework lost"> % of the homework so far
+            (each assignment counts the same).</li>
+          <li><b>Low exam score</b>: under
+            <input type="number" id="lowExam" min="1" max="100" aria-label="Exam cutoff"> % on the exams so far.</li>
+        </ul>
+        <p class="note">At most one absentee or behind student per group, and at most one of all three kinds where it can.
+          Each kind is spread evenly over the table blocks (within one of its share), and absentees go into the bigger
+          groups first, so those groups still have a full group on the days they're out. The flags show only on this page,
+          never on the handouts or the seating file.</p>
+        <p class="note" id="lowNote"></p>
+      </div>
+    </div>
+    <div class="rule">
+      <label class="check"><input type="checkbox" id="ghostRule"> Seat students who never come as an extra member of a full group (with groups of 3: a 4th, with three who come)</label>
+      <div class="body">
+        <div class="row note">Never coming: a zero on every DA from
+          <select id="ghostFrom" aria-label="First DA counted"></select> on (at least 3 DAs).</div>
+        <p class="note" style="margin-top:8px">Also count as never coming:</p>
+        <ul class="pairs" id="ghostList"></ul>
+        <div class="row">
+          <input type="text" id="ghostAdd" list="studentList" placeholder="Student" aria-label="Student who never comes" style="width:220px">
+          <button type="button" class="btn small" id="addGhost">Add</button>
+        </div>
+        <p class="note">They stay on every list and handout; nobody is dropped. This list isn't saved anywhere, so
+          check it at each new seating.</p>
+        <p class="note" id="ghostNote"></p>
       </div>
     </div>
   </section>
@@ -301,6 +377,7 @@
       <button type="button" class="btn" id="goAdd" disabled>Add new students to the current seating</button>
     </div>
     <p class="note" id="goNote">Choose a Canvas export first.</p>
+    <p class="busy" id="busy" hidden></p>
     <div id="results"></div>
   </section>
 
@@ -326,6 +403,11 @@
       <p class="note">The seating file has the Roster tab's columns. In the app's spreadsheet, click the Roster tab,
         then File → Import → Upload → choose the seating file → Replace current sheet. TA columns from a Roster tab
         you loaded as the current seating carry over by table. The app picks up the change within a minute.</p>
+      <p class="note">It also has a Keep apart column, a Set column, a Set starts at column (the first DA of this set,
+        for the never-coming rule) and an Earlier groups column (every earlier set's seat, such as
+        "Group 1: 301 4A (front)"). Leave them in the Roster tab: next time, the page reads them from the Roster
+        tab's download to keep old groupmates apart and move people between parts of the room. Updating the roster
+        from Canvas keeps them.</p>
     </details>
   </section>
 </main>
@@ -349,10 +431,14 @@
     seatFile: null,     // the current seating file: readSeating()
     seat: null,         // that file lined up with the export: matchSeating()
     apart: [],          // keep-apart pairs, [keyA, keyB]
-    absentCols: new Set(),
-    rooms: [{ name: 'Room 1', ranges: [[1, 17, 6]] }],
-    cfg: {},            // section -> {room, size}
-    opts: { leftover: 'bigger', spread: true, avoidOld: true, spreadAbsent: false, absentMin: 3, colFilter: '' },
+    colKind: new Map(), // grade column -> 'da' | 'hw' | 'exam' | '' (not used)
+    marks: new Map(),   // student key -> {flag, low, ghost, das, held, hw, hwOf, exam}: computeMarks()
+    ghostFrom: '',      // the first DA column counted for "never coming"
+    ghostPicked: new Set(), // students picked by hand as never coming (not saved anywhere)
+    rooms: [{ name: 'Room 1', ranges: [[1, 17, 6]], one: '', front: '', middle: '', back: '' }],
+    cfg: {},            // section -> {room, size, blocks}
+    opts: { leftover: 'bigger', spread: true, avoidOld: true, names: true, parts: true, spreadLow: true,
+      absentPct: 33, blankZero: true, behindPct: 19, lowExam: 60, ghosts: true, colFilter: '' },
     names: {
       course: '', set: 'Group 1', date: isoToday(),
       file: '{section} {set}', heading: '{course} — Discussion {section}',
@@ -433,23 +519,80 @@
       .filter(Boolean);
   }
 
+  /** Settings only (rooms, sections, rules, file names): never student data. */
+  function settings() {
+    const names = Object.assign({}, S.names);
+    delete names.date;
+    return { rooms: S.rooms, cfg: S.cfg, opts: S.opts, names };
+  }
+
+  function applySettings(saved) {
+    if (!saved || typeof saved !== 'object') return false;
+    if (Array.isArray(saved.rooms) && saved.rooms.length) {
+      S.rooms = saved.rooms.filter(r => r && Array.isArray(r.ranges)).map(r => ({
+        name: String(r.name || 'Room'), ranges: r.ranges.filter(x => Array.isArray(x) && x.length === 3).map(x => x.map(Number)),
+        one: String(r.one || ''), front: String(r.front || ''), middle: String(r.middle || ''), back: String(r.back || '')
+      }));
+      if (!S.rooms.length) S.rooms = [{ name: 'Room 1', ranges: [[1, 17, 6]], one: '', front: '', middle: '', back: '' }];
+    }
+    if (saved.cfg && typeof saved.cfg === 'object') S.cfg = Object.assign({}, S.cfg, saved.cfg);
+    if (saved.opts && typeof saved.opts === 'object') {
+      for (const k of Object.keys(S.opts)) if (k in saved.opts && typeof saved.opts[k] === typeof S.opts[k]) S.opts[k] = saved.opts[k];
+    }
+    if (saved.names && typeof saved.names === 'object') {
+      for (const k of Object.keys(S.names)) if (k !== 'date' && typeof saved.names[k] === 'string') S.names[k] = saved.names[k];
+    }
+    return true;
+  }
+
   function load() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
-      if (!saved) return;
-      if (Array.isArray(saved.rooms) && saved.rooms.length) S.rooms = saved.rooms;
-      if (saved.cfg) S.cfg = saved.cfg;
-      if (saved.opts) Object.assign(S.opts, saved.opts);
-      if (saved.names) Object.assign(S.names, saved.names, { date: isoToday() });
+      applySettings(JSON.parse(localStorage.getItem(STORE) || 'null'));
     } catch (e) { /* private window or blocked storage: start from the defaults */ }
   }
 
   function save() {
     try {
-      const names = Object.assign({}, S.names);
-      delete names.date;
-      localStorage.setItem(STORE, JSON.stringify({ rooms: S.rooms, cfg: S.cfg, opts: S.opts, names }));
+      localStorage.setItem(STORE, JSON.stringify(settings()));
     } catch (e) { /* nothing to do */ }
+  }
+
+  // ------------------------------------------------------------ first names
+
+  /** 'Kinney, James Robert' -> 'james'. */
+  function firstName(name) {
+    const s = String(name || '');
+    const i = s.indexOf(',');
+    const given = (i >= 0 ? s.slice(i + 1) : s).trim().split(/\s+/)[0] || '';
+    return given.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+  }
+
+  /** How many single-letter changes turn a into b. */
+  function lettersApart(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0));
+      row = next;
+    }
+    return row[b.length];
+  }
+
+  /** First letter plus consonants, so names spelled differently but said alike match: Caitlin / Katelyn, Sean / Shawn. */
+  function nameSound(x) {
+    const s = x.replace(/ph/g, 'f').replace(/v/g, 'f').replace(/c/g, 'k').replace(/q/g, 'k');
+    return (s.slice(0, 1) + s.slice(1).replace(/[aeiouyhw]/g, '')).replace(/(.)\1+/g, '$1');
+  }
+
+  /** Two first names that are the same or easy to mix up on a gradesheet. Errs on the side of separating them. */
+  function similarFirst(x, y) {
+    if (!x || !y) return false;
+    const apart = lettersApart(x, y);
+    return apart <= 1 ||                                                   // Conor / Connor, Catherine / Katherine
+      (x.length >= 3 && y.length >= 3 && x.slice(0, 3) === y.slice(0, 3)) || // Ben / Benjamin, Andrew / Andy
+      (x.slice(0, 2) === y.slice(0, 2) && apart <= 2) ||                    // Elise / Elle
+      (Math.min(x.length, y.length) >= 4 && (x.endsWith(y) || y.endsWith(x))) || // Drew / Andrew, Ella / Stella
+      (nameSound(x).length >= 2 && nameSound(x) === nameSound(y));
   }
 
   // ------------------------------------------------------------ CSV
@@ -493,11 +636,15 @@
       throw new Error('This doesn\'t look like a Canvas gradebook export: it needs "Student" and "Section" columns.');
     }
     const scoreCols = head.map((x, i) => [x, i]).filter(([x]) => /\(\d+\)\s*$/.test(x));
-    const students = [], skipped = [], seen = new Set();
+    const students = [], skipped = [], seen = new Set(), possible = {};
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i];
       const name = String(r[c.name] || '').trim();
-      if (!name || /points possible/i.test(name)) continue;
+      if (/points possible/i.test(name)) {
+        for (const [x, j] of scoreCols) { const v = parseFloat(r[j]); if (v > 0) possible[x] = v; }
+        continue;
+      }
+      if (!name) continue;
       const id = c.id >= 0 ? String(r[c.id] || '').trim() : '';
       if (c.id >= 0 && !id) continue;
       if (/^(student,\s*test|test student)$/i.test(name)) { skipped.push({ name, why: 'Canvas test student' }); continue; }
@@ -515,7 +662,13 @@
     if (!students.length) throw new Error('No students found in that file.');
     const kinds = {};
     for (const s of students) for (const x of s.sections) (kinds[kindOf(x)] = kinds[kindOf(x)] || new Set()).add(x);
-    return { students, skipped, kinds, cols: scoreCols.map(([x]) => x) };
+    // Points possible: from that row, or else the best score anyone got.
+    for (const [x] of scoreCols) {
+      if (possible[x]) continue;
+      const best = Math.max(0, ...students.map(s => parseFloat(s.scores[x])).filter(v => !isNaN(v)));
+      if (best > 0) possible[x] = best;
+    }
+    return { students, skipped, kinds, cols: scoreCols.map(([x]) => x), possible };
   }
 
   /** The kind of section to group by: discussions if there are any, else anything that isn't a lecture. */
@@ -543,7 +696,8 @@
       const c = S.cfg[sec] || {};
       S.cfg[sec] = {
         room: Number.isInteger(c.room) && c.room >= 0 && c.room < S.rooms.length ? c.room : 0,
-        size: c.size >= 1 && c.size <= 12 ? c.size : 3
+        size: c.size >= 1 && c.size <= 12 ? c.size : 3,
+        blocks: typeof c.blocks === 'string' ? c.blocks : ''
       };
     }
   }
@@ -575,7 +729,8 @@
     const c = {
       section: low.indexOf('section'), table: low.indexOf('table'), group: low.indexOf('group'),
       name: low.indexOf('student'), id: low.indexOf('canvas id') >= 0 ? low.indexOf('canvas id') : low.indexOf('id'),
-      apart: low.indexOf('keep apart')
+      apart: low.indexOf('keep apart'), set: low.indexOf('set'), starts: low.indexOf('set starts at'),
+      earlier: low.indexOf('earlier groups')
     };
     if (c.name < 0 || c.table < 0) {
       throw new Error('A seating file needs "Student" and "Table" columns (the file this page makes, or the grading app\'s Roster tab).');
@@ -592,6 +747,7 @@
         sectionRaw: cell(c.section), table: t === '' || isNaN(Number(t)) ? '' : Number(t),
         group: cell(c.group).toUpperCase(), name, id: cell(c.id),
         apartNames: cell(c.apart).split(';').map(x => x.trim()).filter(Boolean),
+        set: cell(c.set), starts: cell(c.starts), earlier: parseEarlier(cell(c.earlier)),
         ta: Object.fromEntries(taCols.map(([x, j]) => [x, cell(j)]))
       });
     }
@@ -642,16 +798,42 @@
         seat.taBySec.set(sec, bySec);
       }
     }
-    // Old groupmates: same section, table and group in the file.
-    const groups = new Map();
+    // The set in the file (its Set column) and where each student sat in it and in every earlier set.
+    seat.setName = mostCommon(seat.rows.map(r => r.set));
+    seat.startsAt = mostCommon(seat.rows.map(r => r.starts));
+    seat.earlier = new Map();     // student key -> earlier sets' seats, as read
+    seat.current = new Map();     // student key -> {sec, table, letter}: their seat in the file
+    seat.hist = new Map();        // student key -> every set's seat, earlier ones first
+    seat.oldPairList = [];
+    const groups = new Map(), current = new Set(), sets = [];
     for (const r of seat.rows) {
-      if (!r.st || !r.sec || r.table === '' || r.status === 'duplicate') continue;
-      add(groups, r.sec + '|' + r.table + '|' + r.group, r.st.key);
+      if (!r.st || r.status === 'duplicate') continue;
+      const earlier = r.earlier.map(e => Object.assign({}, e, { sec: normSection(e.secRaw) || e.secRaw }));
+      const entries = earlier.slice();
+      if (r.sec && r.table !== '') {
+        const cur = { set: seat.setName || '(current)', sec: r.sec, table: r.table, letter: r.group, part: -1, current: true };
+        seat.current.set(r.st.key, cur);
+        entries.push(cur);
+        current.add(r.sec + '|' + r.table + '|' + r.group);
+      }
+      seat.earlier.set(r.st.key, earlier);
+      seat.hist.set(r.st.key, entries);
+      for (const e of entries) {
+        add(groups, e.set + '|' + e.sec + '|' + e.table + '|' + e.letter, r.st.key);
+        if (!sets.includes(e.set)) sets.push(e.set);
+      }
     }
+    // Old groupmates: the same set, section, table and group.
     for (const members of groups.values()) {
-      for (let i = 0; i < members.length; i++) for (let j = i + 1; j < members.length; j++) seat.oldPairs.add(pairKey(members[i], members[j]));
+      for (let i = 0; i < members.length; i++) for (let j = i + 1; j < members.length; j++) {
+        const k = pairKey(members[i], members[j]);
+        if (seat.oldPairs.has(k) || members[i] === members[j]) continue;
+        seat.oldPairs.add(k);
+        seat.oldPairList.push([members[i], members[j]]);
+      }
     }
-    seat.groups = groups.size;
+    seat.sets = sets.filter(x => x !== seat.setName && x !== '(current)').concat(seat.setName ? [seat.setName] : []);
+    seat.groups = current.size;
     const placed = new Set(seat.kept.map(r => r.st.key));
     seat.newcomers = S.exp.students.filter(s => s.section && !placed.has(s.key));
     // Keep-apart pairs saved in the file.
@@ -677,29 +859,150 @@
     return new Set(S.apart.filter(([a, b]) => S.byKey.has(a) && S.byKey.has(b)).map(([a, b]) => pairKey(a, b)));
   }
 
-  // ------------------------------------------------------------ absences
+  function mostCommon(list) {
+    const n = new Map();
+    for (const x of list) if (x) n.set(x, (n.get(x) || 0) + 1);
+    let best = '', most = 0;
+    for (const [x, k] of n) if (k > most) { best = x; most = k; }
+    return best;
+  }
 
-  function zeros(st) {
-    let n = 0;
-    for (const col of S.absentCols) {
-      const v = st.scores[col];
-      if (v !== undefined && v !== '' && Number(v) === 0) n++;
+  // ------------------------------------------------------------ earlier sets (the seating file's Earlier groups column)
+
+  const PARTS = ['front', 'middle', 'back'];
+  const cleanSet = s => String(s || '').replace(/[:;()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const colLabel = c => String(c || '').replace(/\s*\(\d+\)\s*$/, '');
+
+  /** "Group 1: 301 4A (front); Group 2: 301 12 (middle)" -> [{set, secRaw, table, letter, part, text}]. */
+  function parseEarlier(text) {
+    return String(text || '').split(/\s*;\s*/).map(x => x.trim()).filter(Boolean).map(x => {
+      const m = /^(.+?):\s*(\S+)\s+(\d+)\s*([A-Za-z]?)\s*(?:\((front|middle|back)\))?$/i.exec(x);
+      return m ? { text: x, set: m[1].trim(), secRaw: m[2], table: Number(m[3]), letter: m[4].toUpperCase(),
+        part: m[5] ? PARTS.indexOf(m[5].toLowerCase()) : -1 } : null;
+    }).filter(Boolean);
+  }
+
+  function earlierText(set, sec, table, letter, part) {
+    return (cleanSet(set) || 'Earlier set') + ': ' + shortName(sec).replace(/\s+/g, '') + ' ' + table + (letter || '') +
+      (part >= 0 ? ' (' + PARTS[part] + ')' : '');
+  }
+
+  /** The current seating's set name: its Set column, or a guess from this seating's name ("Group 3" -> "Group 2"). */
+  function currentSetName() {
+    if (S.seat && S.seat.setName) return S.seat.setName;
+    const m = /^(.*?)(\d+)\s*$/.exec(cleanSet(S.names.set));
+    return m && Number(m[2]) > 1 ? m[1] + (Number(m[2]) - 1) : 'Earlier set';
+  }
+
+  /** Part of the room (0 front, 1 middle, 2 back) a student was in for every set so far, or -1. */
+  function stuckPart(key) {
+    if (!S.opts.parts || !S.seat) return -1;
+    let p = -2;
+    for (const e of S.seat.hist.get(key) || []) {
+      const q = e.part >= 0 ? e.part : (S.cfg[e.sec] ? partOf(e.sec, e.table) : -1);
+      if (q < 0) continue;
+      if (p === -2) p = q;
+      else if (p !== q) return -1;
     }
-    return n;
+    return p >= 0 ? p : -1;
   }
 
-  function absentees(sec) {
-    if (!S.opts.spreadAbsent || !S.absentCols.size) return new Set();
-    return new Set((S.inSection[sec] || []).filter(s => zeros(s) >= S.opts.absentMin).map(s => s.key));
+  /** ['front', 'middle', ...]: the part of the room in each set so far, then (if seated) in the new one. */
+  function partsSoFar(key, sec, table) {
+    const out = [];
+    for (const e of (S.seat && S.seat.hist.get(key)) || []) {
+      const q = e.part >= 0 ? e.part : (S.cfg[e.sec] ? partOf(e.sec, e.table) : -1);
+      out.push(q >= 0 ? PARTS[q] : '?');
+    }
+    if (table !== undefined && table !== '') { const q = partOf(sec, table); out.push(q >= 0 ? PARTS[q] : '?'); }
+    return out;
   }
 
-  function guessAbsentCols() {
-    const f = S.opts.colFilter.trim().toLowerCase();
-    const re = /(^|\W)(da\s?\d|discussion|attendance|participation)/i;
-    S.absentCols = new Set(S.exp.cols.filter(c => f ? c.toLowerCase().includes(f) : re.test(c)));
+  // ------------------------------------------------------------ grades: who's struggling, who never comes
+
+  function guessKind(col) {
+    const c = colLabel(col);
+    if (/^DA\s?\d/i.test(c) || /\b(discussion|attendance|participation)\b/i.test(c)) return 'da';
+    if (/^(HW\s?\d|homework)/i.test(c) || /\bhomework\b|engineering model/i.test(c)) return 'hw';
+    if (/midterm|\bexam\b/i.test(c)) return 'exam';
+    return '';
   }
+
+  const colsOf = kind => S.exp ? S.exp.cols.filter(c => S.colKind.get(c) === kind) : [];
+  const isNum = v => v !== '' && v !== undefined && !isNaN(Number(v));
+  const isEx = v => /^ex(cused)?$/i.test(String(v || '').trim());
+
+  /** {sec: Set of DA columns held there}: a DA is held in a section once anyone there has a grade (or EX) in it. */
+  function heldDas() {
+    const out = {};
+    const das = colsOf('da');
+    for (const sec of S.sections) out[sec] = new Set(das.filter(c => S.inSection[sec].some(s => isNum(s.scores[c]) || isEx(s.scores[c]))));
+    return out;
+  }
+
+  /** The first DA column nobody has a grade in yet: where a set made today starts. */
+  function nextDa() {
+    const held = heldDas();
+    const c = colsOf('da').find(col => !S.sections.some(sec => held[sec].has(col)));
+    return c ? colLabel(c) : '';
+  }
+
+  function computeMarks() {
+    S.marks = new Map();
+    if (!S.exp) return;
+    const das = colsOf('da'), hws = colsOf('hw'), exams = colsOf('exam');
+    const held = heldDas();
+    const hwHeld = hws.filter(c => S.exp.possible[c] > 0 && S.exp.students.some(s => isNum(s.scores[c])));
+    let from = das.indexOf(S.ghostFrom);
+    if (from < 0) from = 0;
+    const low = S.opts.spreadLow;
+    for (const sec of S.sections) {
+      for (const s of S.inSection[sec]) {
+        let n = 0, z = 0, nSince = 0, zSince = 0;
+        das.forEach((c, i) => {
+          if (!held[sec].has(c)) return;
+          const v = String(s.scores[c] || '').trim();
+          let zero;
+          if (isEx(v)) return;
+          if (isNum(v)) zero = Number(v) === 0;
+          else if (v === '' && S.opts.blankZero) zero = true;
+          else return;
+          n++; if (zero) z++;
+          if (i >= from) { nSince++; if (zero) zSince++; }
+        });
+        let hw = 0;
+        for (const c of hwHeld) { const v = s.scores[c]; if (isNum(v)) hw += Math.max(0, 1 - Number(v) / S.exp.possible[c]); }
+        const pct = exams.filter(c => S.exp.possible[c] > 0 && isNum(s.scores[c])).map(c => 100 * Number(s.scores[c]) / S.exp.possible[c]);
+        const exam = pct.length ? pct.reduce((a, b) => a + b, 0) / pct.length : null;
+        const absent = n > 0 && z >= Math.max(1, Math.ceil(S.opts.absentPct / 100 * n - 1e-9));
+        const behind = !absent && hwHeld.length > 0 && hw > 0 && hw >= S.opts.behindPct / 100 * hwHeld.length - 1e-9;
+        const auto = nSince >= 3 && zSince === nSince;
+        S.marks.set(s.key, {
+          flag: low ? (absent ? 'absent' : behind ? 'behind' : '') : '',
+          low: low && exam !== null && exam < S.opts.lowExam,
+          ghost: S.opts.ghosts && (auto || S.ghostPicked.has(s.key)),
+          auto, das: z, held: n, hw: Math.round(hw * 100) / 100, hwOf: hwHeld.length, exam,
+          sev: low ? Math.min(z, 8) + Math.min(hw, 8) + Math.min(Math.max(0, 80 - (exam === null ? 80 : exam)) / 5, 8) : 0
+        });
+      }
+    }
+  }
+
+  const markOf = k => S.marks.get(k) || { flag: '', low: false, ghost: false, sev: 0 };
 
   // ------------------------------------------------------------ rooms and the plan for a section
+
+  /** "1-5, 7, 9-10" -> [1, 2, 3, 4, 5, 7, 9, 10]. */
+  function tableList(text) {
+    const out = [];
+    for (const item of String(text || '').replace(/\s*(?:[-–]|to)\s*/gi, '-').split(/[,;\s]+/)) {
+      const m = /^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$/.exec(item);
+      if (!m) continue;
+      const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+      for (let t = Math.min(a, b); t <= Math.max(a, b) && t <= 500; t++) if (!out.includes(t)) out.push(t);
+    }
+    return out;
+  }
 
   function tablesOf(room) {
     const m = new Map();
@@ -708,7 +1011,63 @@
       if (!(lo >= 1) || !(hi <= 500) || !(seats >= 1)) continue;
       for (let t = lo; t <= hi; t++) m.set(t, seats);
     }
-    return [...m].sort((x, y) => x[0] - y[0]).map(([t, seats]) => ({ t, seats }));
+    const one = new Set(tableList(room && room.one));
+    return [...m].sort((x, y) => x[0] - y[0]).map(([t, seats]) => ({ t, seats, one: one.has(t) }));
+  }
+
+  /** {table: 0 front, 1 middle, 2 back} for a room. A table listed twice keeps its first part. */
+  function partsOf(room) {
+    const m = new Map();
+    PARTS.forEach((p, i) => { for (const t of tableList(room && room[p])) if (!m.has(t)) m.set(t, i); });
+    return m;
+  }
+
+  function partOf(sec, table) {
+    const c = S.cfg[sec];
+    if (!c) return -1;
+    const p = partsOf(S.rooms[c.room]).get(Number(table));
+    return p === undefined ? -1 : p;
+  }
+
+  function rangeLabel(ts) {
+    const out = [];
+    for (let i = 0; i < ts.length; i++) {
+      let j = i;
+      while (j + 1 < ts.length && ts[j + 1] === ts[j] + 1) j++;
+      out.push(j > i ? ts[i] + '–' + ts[j] : String(ts[i]));
+      i = j;
+    }
+    return out.join(', ');
+  }
+
+  /** A section's table blocks: [{tables: [{t, seats, one}], label}], from its "Table blocks" box. */
+  function blocksOf(sec, tables) {
+    tables = tables || tablesOf(S.rooms[S.cfg[sec].room]);
+    const spec = String(S.cfg[sec].blocks || '').trim();
+    const byT = new Map(tables.map(x => [x.t, x]));
+    let lists = [];
+    if (/^\d+$/.test(spec)) {
+      // That many blocks of neighboring tables, as even as possible, the bigger ones at the end.
+      const k = Math.max(1, Math.min(tables.length, Number(spec)));
+      const base = Math.floor(tables.length / k), extra = tables.length % k;
+      let i = 0;
+      for (let b = 0; b < k; b++) {
+        const size = base + (b >= k - extra ? 1 : 0);
+        lists.push(tables.slice(i, i + size).map(x => x.t));
+        i += size;
+      }
+    } else if (spec) {
+      const used = new Set();
+      for (const part of spec.split(/[,;]/)) {
+        const ts = tableList(part).filter(t => byT.has(t) && !used.has(t));
+        ts.forEach(t => used.add(t));
+        if (ts.length) lists.push(ts);
+      }
+      const rest = tables.map(x => x.t).filter(t => !used.has(t));
+      if (rest.length) lists.push(rest);
+    }
+    if (!lists.length) lists = [tables.map(x => x.t)];
+    return lists.filter(ts => ts.length).map(ts => ({ tables: ts.map(t => byT.get(t)), label: lists.length > 1 ? rangeLabel(ts) : 'all' }));
   }
 
   /** n students in groups of about g, as even as possible: some one bigger, or some one smaller. Largest first. */
@@ -719,47 +1078,258 @@
     return Array.from({ length: k }, (_, i) => base + (i < extra ? 1 : 0));
   }
 
-  /** Puts groups (sizes, largest first) at tables. Spread: one per table per pass. Fill: table 1 until full, then 2. */
-  function pack(sizes, tables, spread) {
-    const free = tables.map(x => x.seats);
-    const at = tables.map(() => []);
+  /** Group sizes when some students never come: the others make groups as usual, then each one who never comes
+   * joins a group of g as its extra member. Returns {sizes (largest first), ghosts: how many joined}. */
+  function groupPlan(n, g, leftover, ghosts) {
+    for (let k = Math.min(ghosts, n); k >= 0; k--) {
+      const sizes = groupSizes(n - k, g, leftover);
+      const at = sizes.map((s, i) => i).filter(i => sizes[i] === g);
+      if (at.length < k) continue;
+      at.slice(at.length - k).forEach(i => sizes[i]++);
+      return { sizes: sizes.sort((a, b) => b - a), ghosts: k };
+    }
+    return { sizes: groupSizes(n, g, leftover), ghosts: 0 };
+  }
+
+  /** Puts groups (sizes, largest first) at tables. Spread: a group at every table (one-group tables first, so they get
+   * the biggest groups), then second groups. Fill: table 1 until full, then 2. A one-group table never gets a second. */
+  function packTables(sizes, tables, spread, firstOrder) {
+    const free = tables.map(x => x.seats), count = tables.map(() => 0), at = tables.map(() => []);
     const left = sizes.map((_, i) => i);
+    const fits = (ti, s) => s <= free[ti] && !(tables[ti].one && count[ti] >= 1);
+    const place = (ti, j) => { at[ti].push(left[j]); free[ti] -= sizes[left[j]]; count[ti]++; left.splice(j, 1); };
     if (spread) {
+      const first = firstOrder || tables.map((_, i) => i).sort((a, b) => (tables[b].one - tables[a].one) || a - b);
+      for (const ti of first) {
+        if (!left.length) break;
+        const j = left.findIndex(gi => fits(ti, sizes[gi]));
+        if (j >= 0) place(ti, j);
+      }
       let progress = true;
       while (left.length && progress) {
         progress = false;
         for (let ti = 0; ti < tables.length && left.length; ti++) {
-          const j = left.findIndex(gi => sizes[gi] <= free[ti]);
-          if (j < 0) continue;
-          at[ti].push(left[j]);
-          free[ti] -= sizes[left[j]];
-          left.splice(j, 1);
-          progress = true;
+          const j = left.findIndex(gi => fits(ti, sizes[gi]));
+          if (j >= 0) { place(ti, j); progress = true; }
         }
       }
     } else {
       for (let ti = 0; ti < tables.length && left.length; ti++) {
         for (let j = 0; j < left.length;) {
-          if (sizes[left[j]] <= free[ti]) {
-            at[ti].push(left[j]);
-            free[ti] -= sizes[left[j]];
-            left.splice(j, 1);
-          } else j++;
+          if (fits(ti, sizes[left[j]])) place(ti, j); else j++;
         }
       }
     }
     return { at, unplaced: left };
   }
 
-  function planSection(sec) {
-    const n = (S.inSection[sec] || []).length;
+  /** Students per block in the current seating file, or null. */
+  function lastLoads(sec, blocks) {
+    if (!S.seat) return null;
+    const per = new Map();
+    for (const r of S.seat.rows) {
+      if (r.sec !== sec || r.table === '' || r.status === 'duplicate') continue;
+      per.set(r.table, (per.get(r.table) || 0) + 1);
+    }
+    if (!per.size) return null;
+    return blocks.map(b => b.tables.reduce((a, x) => a + (per.get(x.t) || 0), 0));
+  }
+
+  const blockMemo = new Map();
+
+  /** Shares the groups out over the blocks: the students per block as even as the tables allow; then the extra
+   * students go to the blocks that had the fewest last time; then the bigger groups spread over the blocks.
+   * Exact search over how many groups of each size each block holds. Returns {members: [[group index]], unplaced}. */
+  function assignBlocks(sizes, blocks, last) {
+    if (blocks.length === 1) return { members: [sizes.map((_, i) => i)], unplaced: [] };
+    const memoKey = JSON.stringify([sizes, blocks.map(b => b.tables.map(x => [x.t, x.seats, x.one])), last, S.opts.spread]);
+    if (blockMemo.has(memoKey)) return JSON.parse(blockMemo.get(memoKey));
+    const out = bestBlocks(sizes, blocks, last) || greedyBlocks(sizes, blocks, last);
+    if (blockMemo.size > 300) blockMemo.clear();
+    blockMemo.set(memoKey, JSON.stringify(out));
+    return out;
+  }
+
+  function bestBlocks(sizes, blocks, last) {
+    const kinds = [...new Set(sizes)].sort((a, b) => b - a);    // the distinct sizes, biggest first
+    const need = kinds.map(s => sizes.filter(x => x === s).length);
+    const radix = need.map(n => n + 1);
+    const enc = v => v.reduce((a, x, i) => a * radix[i] + x, 0);
+    const dec = s => { const v = new Array(kinds.length); for (let i = kinds.length - 1; i >= 0; i--) { v[i] = s % radix[i]; s = Math.floor(s / radix[i]); } return v; };
+    const fitsV = (b, v) => {
+      const list = [];
+      v.forEach((c, i) => { for (let k = 0; k < c; k++) list.push(kinds[i]); });
+      return !list.length || !packTables(list, blocks[b].tables, S.opts.spread).unplaced.length;
+    };
+    // Every mix of groups each block can hold. (A mix that doesn't fit stays unfit with more of any size.)
+    const opts = blocks.map((_, b) => {
+      const found = [];
+      const rec = (i, v) => {
+        if (i === kinds.length) { found.push({ v: v.slice(), load: v.reduce((a, c, j) => a + c * kinds[j], 0) }); return; }
+        for (let c = 0; c <= need[i]; c++) {
+          v[i] = c;
+          for (let j = i + 1; j < v.length; j++) v[j] = 0;
+          if (!fitsV(b, v)) break;
+          rec(i + 1, v);
+        }
+        v[i] = 0;
+      };
+      rec(0, new Array(kinds.length).fill(0));
+      return found;
+    });
+    const B = blocks.length, n = sizes.reduce((a, x) => a + x, 0), mean = n / B, goal = enc(need);
+    const lastW = last || blocks.map(() => 0);
+    const big = kinds.length > 1 ? 0 : -1;    // index of the biggest size, spread over blocks if it can be
+    const run = (lo, hi) => {
+      let layer = new Map([[0, { cost: 0 }]]);
+      const back = [];
+      for (let b = 0; b < B; b++) {
+        const cand = opts[b].filter(o => o.load >= lo && o.load <= hi);
+        const next = new Map();
+        for (const [st, rec] of layer) {
+          const cur = dec(st);
+          for (const o of cand) {
+            let ok = true;
+            for (let i = 0; i < cur.length; i++) if (cur[i] + o.v[i] > need[i]) { ok = false; break; }
+            if (!ok) continue;
+            const ns = enc(cur.map((c, i) => c + o.v[i]));
+            const cost = rec.cost + 1e6 * (o.load - mean) * (o.load - mean) + 1e3 * o.load * lastW[b] + (big >= 0 ? o.v[big] * o.v[big] : 0);
+            const ex = next.get(ns);
+            if (!ex || cost < ex.cost) next.set(ns, { cost, prev: st, opt: o });
+          }
+        }
+        if (!next.size) return null;
+        back.push(next);
+        layer = next;
+      }
+      return layer.has(goal) ? { cost: layer.get(goal).cost, back } : null;
+    };
+    if (!run(0, Infinity)) return null;     // the groups don't all fit: let the simple way report who's left
+    const maxLoad = Math.max(...opts.map(o => Math.max(0, ...o.map(x => x.load))));
+    for (let w = 0; w <= maxLoad; w++) {
+      let best = null;
+      for (let lo = Math.max(0, Math.ceil(mean) - w); lo <= Math.floor(mean); lo++) {
+        const r = run(lo, lo + w);
+        if (r && (!best || r.cost < best.cost)) best = r;
+      }
+      if (!best) continue;
+      const pools = kinds.map(s => sizes.map((x, i) => i).filter(i => sizes[i] === s));
+      const members = blocks.map(() => []);
+      let st = goal;
+      for (let b = B - 1; b >= 0; b--) {
+        const rec = best.back[b].get(st);
+        rec.opt.v.forEach((c, i) => { for (let k = 0; k < c; k++) members[b].push(pools[i].pop()); });
+        st = rec.prev;
+      }
+      return { members, unplaced: [] };
+    }
+    return null;
+  }
+
+  /** The simple way, used when the groups don't all fit: biggest groups first, each to the emptiest block it fits. */
+  function greedyBlocks(sizes, blocks, last) {
+    const fits = (b, list) => !packTables(list.map(i => sizes[i]).sort((x, y) => y - x), blocks[b].tables, S.opts.spread).unplaced.length;
+    const rank = blocks.map((_, b) => b).sort((a, b) => (last ? last[a] - last[b] : 0) || a - b);
+    const rankOf = new Map(rank.map((b, i) => [b, i]));
+    const members = blocks.map(() => []), load = blocks.map(() => 0), unplaced = [];
+    const sum = list => list.reduce((a, i) => a + sizes[i], 0);
+    for (const gi of sizes.map((_, i) => i)) {   // sizes are largest first
+      let best = -1;
+      for (let b = 0; b < blocks.length; b++) {
+        if (!fits(b, members[b].concat(gi))) continue;
+        if (best < 0 || load[b] < load[best] || (load[b] === load[best] && rankOf.get(b) < rankOf.get(best))) best = b;
+      }
+      if (best < 0) unplaced.push(gi);
+      else { members[best].push(gi); load[best] += sizes[gi]; }
+    }
+    // Even out: move or trade groups between the fullest and emptiest blocks while it narrows the gap.
+    for (let pass = 0; pass < 500; pass++) {
+      const order = blocks.map((_, b) => b).sort((a, b) => load[b] - load[a]);
+      let done = false;
+      for (const h of order) {
+        for (const l of order.slice().reverse()) {
+          const gap = load[h] - load[l];
+          if (gap <= 1) continue;
+          for (const gi of members[h]) {
+            if (sizes[gi] < gap && fits(l, members[l].concat(gi))) {
+              members[h] = members[h].filter(x => x !== gi); members[l].push(gi);
+              load[h] -= sizes[gi]; load[l] += sizes[gi]; done = true; break;
+            }
+          }
+          if (done) break;
+          for (const a of members[h]) {
+            for (const c of members[l]) {
+              const d = sizes[a] - sizes[c];
+              if (d <= 0 || d >= gap) continue;
+              const nh = members[h].filter(x => x !== a).concat(c), nl = members[l].filter(x => x !== c).concat(a);
+              if (fits(h, nh) && fits(l, nl)) { members[h] = nh; members[l] = nl; load[h] -= d; load[l] += d; done = true; break; }
+            }
+            if (done) break;
+          }
+          if (done) break;
+        }
+        if (done) break;
+      }
+      if (!done) break;
+    }
+    // Rotate: the fullest share goes to the block that had the fewest last time, if the tables allow.
+    if (last) {
+      const shares = members.slice().sort((a, b) => sum(b) - sum(a));
+      const free = rank.slice(), out = blocks.map(() => null);
+      let ok = true;
+      for (const share of shares) {
+        const b = free.find(x => fits(x, share));
+        if (b === undefined) { ok = false; break; }
+        out[b] = share;
+        free.splice(free.indexOf(b), 1);
+      }
+      if (ok) return { members: out, unplaced };
+    }
+    return { members, unplaced };
+  }
+
+  /** Everything about how a section fits its room: group sizes, blocks, and the group slots at tables. */
+  function layout(sec) {
+    const people = S.inSection[sec] || [];
+    const n = people.length;
     const c = S.cfg[sec];
     const tables = tablesOf(S.rooms[c.room]);
-    const sizes = groupSizes(n, c.size, S.opts.leftover);
-    const p = pack(sizes, tables, S.opts.spread);
-    const short = p.unplaced.reduce((a, gi) => a + sizes[gi], 0);
-    return { n, sizes, tables, at: p.at, unplaced: p.unplaced, short, seats: tables.reduce((a, x) => a + x.seats, 0),
-      used: p.at.filter(x => x.length).length };
+    const ghostsWanted = people.filter(s => markOf(s.key).ghost).length;
+    const plan = groupPlan(n, c.size, S.opts.leftover, ghostsWanted);
+    const sizes = plan.sizes;
+    const blocks = blocksOf(sec, tables);
+    const last = lastLoads(sec, blocks);
+    const asg = assignBlocks(sizes, blocks, last);
+    const slots = [];
+    let short = asg.unplaced.reduce((a, i) => a + sizes[i], 0);
+    // With students who never come, put the bigger groups (where they sit) in different parts of the room, so each
+    // can move away from the part they've had every set. The parts they can't use get bigger groups last.
+    const parts = partsOf(S.rooms[c.room]);
+    const spreadBig = S.opts.spread && plan.ghosts > 0 && S.opts.parts && S.seat && parts.size > 0;
+    const bigIn = [0, 0, 0], stuckIn = [0, 0, 0];
+    if (spreadBig) for (const s of people) if (markOf(s.key).ghost) { const q = stuckPart(s.key); if (q >= 0) stuckIn[q]++; }
+    const info = blocks.map((b, bi) => {
+      const list = asg.members[bi].map(i => sizes[i]).sort((x, y) => y - x);
+      let p = null;
+      if (spreadBig && list.some(x => x > c.size)) {
+        const key = ti => { const q = parts.get(b.tables[ti].t); return q === undefined ? [99, 99] : [bigIn[q], stuckIn[q]]; };
+        const order = b.tables.map((_, i) => i).sort((x, y) => {
+          const kx = key(x), ky = key(y);
+          return kx[0] - ky[0] || kx[1] - ky[1] || (b.tables[y].one - b.tables[x].one) || x - y;
+        });
+        p = packTables(list, b.tables, true, order);
+        if (p.unplaced.length) p = null;
+      }
+      if (!p) p = packTables(list, b.tables, S.opts.spread);
+      if (spreadBig) p.at.forEach((gis, ti) => gis.forEach(k => { const q = parts.get(b.tables[ti].t); if (list[k] > c.size && q !== undefined) bigIn[q]++; }));
+      p.at.forEach((gis, ti) => gis.forEach(k => slots.push({ table: b.tables[ti].t, size: list[k], block: bi })));
+      short += p.unplaced.reduce((a, k) => a + list[k], 0);
+      return { label: b.label, tables: b.tables.map(x => x.t), students: list.reduce((a, x) => a + x, 0) - p.unplaced.reduce((a, k) => a + list[k], 0),
+        groups: list.length - p.unplaced.length, last: last ? last[bi] : null };
+    });
+    slots.sort((a, b) => a.table - b.table);
+    return { n, sizes, ghosts: plan.ghosts, ghostsWanted, tables, blocks: info, slots, short,
+      seats: tables.reduce((a, x) => a + x.seats, 0), used: new Set(slots.map(s => s.table)).size };
   }
 
   function describeSizes(sizes) {
@@ -772,83 +1342,260 @@
 
   // ------------------------------------------------------------ making a seating
 
+  const AVOID = 1, APART = 2, NAME = 4;   // pairs who can't share a group: old groupmates, keep-apart, similar first names
+  const HARD = 1e6;
+
+  /** Everything the rules need about one section's students, by index. */
+  function rulesFor(sec) {
+    const people = S.inSection[sec] || [];
+    const keys = people.map(s => s.key);
+    const n = keys.length;
+    const ix = new Map(keys.map((k, i) => [k, i]));
+    const bits = new Uint8Array(n * n);
+    const mark = (a, b, bit) => {
+      const i = ix.get(a), j = ix.get(b);
+      if (i === undefined || j === undefined || i === j) return;
+      bits[i * n + j] |= bit;
+      bits[j * n + i] |= bit;
+    };
+    if (S.opts.avoidOld && S.seat) for (const [a, b] of S.seat.oldPairList) mark(a, b, AVOID);
+    for (const [a, b] of S.apart) mark(a, b, APART);
+    if (S.opts.names) {
+      const fn = people.map(s => firstName(s.name));
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (similarFirst(fn[i], fn[j])) { bits[i * n + j] |= NAME; bits[j * n + i] |= NAME; }
+    }
+    const flag = new Uint8Array(n), low = new Uint8Array(n), ghost = new Uint8Array(n), stuck = new Int8Array(n), sev = new Float64Array(n);
+    keys.forEach((k, i) => {
+      const m = markOf(k);
+      flag[i] = m.flag === 'absent' ? 1 : m.flag === 'behind' ? 2 : 0;
+      low[i] = m.low ? 1 : 0;
+      ghost[i] = m.ghost ? 1 : 0;
+      sev[i] = m.sev || 0;
+      stuck[i] = stuckPart(k);
+    });
+    return { sec, keys, ix, n, bits, flag, low, ghost, stuck, sev, g: S.cfg[sec].size };
+  }
+
   /**
-   * Fills the group slots with students. Cost: keep-apart pair in a group 1000, at one table 300; old groupmates
-   * together 100; each pair of frequent absentees in a group 60 (so 2+2 beats 3+1); an absentee outside the
-   * biggest groups 5.
-   * Random starts, then random swaps that don't make it worse.
+   * Fills the group slots with students by local search: random starts, then random swaps that don't make it worse.
+   * Costs, biggest first: old groupmates, keep-apart pairs or similar first names in one group, a keep-apart pair or
+   * similar first names at one table, or a student back in the part of the room they've had every set (1,000,000
+   * each); someone who never comes outside a bigger group (100,000); two flagged students in a group (100,000 per
+   * extra); two of any kind, flagged or low exam (10,000), or two low exam (10,000); each kind off its share in a
+   * block (1,000 or 300 times the square); old groupmates at one table (20); groupmates' combined struggles off the
+   * average (the square). An absentee in a bigger group earns 50 back.
    */
-  function optimize(keys, slots, rules) {
+  function optimize(people, slots, R) {
+    const n = R.n, bits = R.bits, G = slots.length, g = R.g;
+    const sizes = slots.map(s => s.size);
+    const maxSize = Math.max(...sizes), minSize = Math.min(...sizes);
+    const big = slots.map(s => s.size === maxSize && maxSize > minSize);
+    const roomy = slots.map(s => s.size > g);
+    const part = slots.map(s => partOf(R.sec, s.table));
+    const blk = slots.map(s => s.block || 0);
+    const B = Math.max(...blk) + 1;
+    const perBlock = new Array(B).fill(0);
+    blk.forEach(b => perBlock[b]++);
     const tableIx = new Map();
     slots.forEach((s, i) => { if (!tableIx.has(s.table)) tableIx.set(s.table, []); tableIx.get(s.table).push(i); });
-    const maxSize = Math.max(...slots.map(s => s.size));
-    const apart = rules.apart, old = rules.old, absent = rules.absent;
+    // The three kinds spread over the blocks: absentees, behind on homework, low exam.
+    const kinds = [new Uint8Array(n), new Uint8Array(n), new Uint8Array(n)];
+    for (let x = 0; x < n; x++) { kinds[0][x] = R.flag[x] === 1 ? 1 : 0; kinds[1][x] = R.flag[x] === 2 ? 1 : 0; kinds[2][x] = R.low[x]; }
+    const W = [1e3, 1e3, 300];
+    const expect = kinds.map(k => { let t = 0; for (const x of people) t += k[x]; return perBlock.map(c => t * c / G); });
+    let meanSev = 0;
+    for (const x of people) meanSev += R.sev[x];
+    meanSev /= Math.max(1, people.length);
+    const rnd = k => Math.floor(Math.random() * k);
 
-    function groupCost(m, size) {
-      let c = 0, ab = 0;
+    function groupCost(m, si) {
+      let c = 0, fl = 0, tg = 0, lo = 0, gh = 0, ab = 0, sv = 0;
+      const p = part[si];
       for (let i = 0; i < m.length; i++) {
-        if (absent.has(m[i])) ab++;
-        for (let j = i + 1; j < m.length; j++) {
-          const k = pairKey(m[i], m[j]);
-          if (apart.has(k)) c += 1000;
-          if (old.has(k)) c += 100;
+        const x = m[i], f = R.flag[x], l = R.low[x], h = R.ghost[x];
+        // Someone who never comes doesn't sit anywhere: their part of the room gives way to the group of 4 they need.
+        if (p >= 0 && R.stuck[x] === p) c += h ? 1e4 : HARD;
+        if (f || h) fl++;
+        if (f || h || l) tg++;
+        if (l) lo++;
+        if (h) gh++; else if (f === 1) ab++;
+        sv += R.sev[x];
+        const row = x * n;
+        for (let j = i + 1; j < m.length; j++) if (bits[row + m[j]]) c += HARD;
+      }
+      if (fl > 1) c += 1e5 * (fl - 1);
+      if (tg > 1) c += 1e4 * (tg - 1);
+      if (lo > 1) c += 1e4 * (lo - 1);
+      if (gh) { if (!roomy[si]) c += 1e5 * gh; if (gh > 1) c += HARD * (gh - 1); }
+      if (big[si]) c -= 50 * ab;
+      const d = sv - m.length * meanSev;
+      return c + d * d;
+    }
+
+    function tableCost(M, t) {
+      const gs = tableIx.get(t);
+      if (gs.length < 2) return 0;
+      let c = 0;
+      for (let a = 0; a < gs.length; a++) for (let b = a + 1; b < gs.length; b++) {
+        for (const x of M[gs[a]]) {
+          const row = x * n;
+          for (const y of M[gs[b]]) { const v = bits[row + y]; if (v & (APART | NAME)) c += HARD; else if (v & AVOID) c += 20; }
         }
       }
-      if (ab > 1) c += 30 * ab * (ab - 1);
-      if (ab && size < maxSize) c += 5 * ab;
       return c;
     }
-    function tableCost(G, t) {
-      if (!apart.size) return 0;
-      const ix = tableIx.get(t);
-      let c = 0;
-      for (let x = 0; x < ix.length; x++) for (let y = x + 1; y < ix.length; y++) {
-        for (const a of G[ix[x]]) for (const b of G[ix[y]]) if (apart.has(pairKey(a, b))) c += 300;
-      }
-      return c;
+
+    const term = (k, b, c) => W[k] * (c - expect[k][b]) * (c - expect[k][b]);
+
+    /** A start that already spreads people out: never-coming students in the bigger groups, then one flagged
+     * student per group (absentees in the biggest groups), then low exam scores, then everyone else. */
+    function start() {
+      const M = slots.map(() => []);
+      const order = shuffle(slots.map((_, i) => i));
+      const pool = shuffle(people.slice());
+      const placed = new Uint8Array(n);
+      const clean = si => !M[si].some(y => R.flag[y] || R.ghost[y] || R.low[y]);
+      const put = (x, prefer) => {
+        for (const list of [prefer, order]) for (const si of list) {
+          if (M[si].length < sizes[si]) { M[si].push(x); placed[x] = 1; return; }
+        }
+      };
+      for (const x of pool) if (R.ghost[x]) put(x, order.filter(si => roomy[si] && clean(si)));
+      for (const x of pool) if (!placed[x] && R.flag[x] === 1) put(x, order.filter(si => big[si] && clean(si)).concat(order.filter(clean)));
+      for (const x of pool) if (!placed[x] && R.flag[x]) put(x, order.filter(clean));
+      for (const x of pool) if (!placed[x] && R.low[x]) put(x, order.filter(clean));
+      for (const x of pool) if (!placed[x]) put(x, order);
+      return M;
     }
 
     let best = null, bestCost = Infinity;
-    const restarts = 6, iters = Math.min(40000, 300 * keys.length);
-    for (let r = 0; r < restarts && bestCost > 0; r++) {
-      const G = slots.map(() => []);
-      const pool = shuffle(keys.slice());
-      const order = shuffle(slots.map((_, i) => i)).sort((a, b) => slots[b].size - slots[a].size);
-      // Absentees first, one per group, biggest groups first; then everyone else.
-      const abs = pool.filter(k => absent.has(k)), rest = pool.filter(k => !absent.has(k));
-      let oi = 0;
-      for (const k of abs) {
-        for (let tries = 0; tries < order.length; tries++, oi++) {
-          const gi = order[oi % order.length];
-          if (G[gi].length < slots[gi].size) { G[gi].push(k); oi++; break; }
-        }
-      }
-      let gi = 0;
-      for (const k of rest) {
-        while (G[gi].length >= slots[gi].size) gi++;
-        G[gi].push(k);
-      }
-      const gc = G.map((m, i) => groupCost(m, slots[i].size));
-      const tc = new Map([...tableIx.keys()].map(t => [t, tableCost(G, t)]));
+    const restarts = 5, iters = Math.max(40000, 600 * people.length), patience = Math.max(10000, 150 * people.length);
+    const tagged = people.filter(x => R.flag[x] || R.low[x] || R.ghost[x]);
+    const roomyList = slots.map((_, si) => si).filter(si => roomy[si]);
+    const kindList = kinds.map(k => people.filter(x => k[x]));
+    const blockSlots = Array.from({ length: B }, (_, bi) => slots.map((_, si) => si).filter(si => blk[si] === bi));
+    const pos = new Int32Array(n);
+    let bestMisses = Infinity;
+    // More tries, up to 20 in all, while the best so far still has a block off its share or a never-coming student
+    // outside a bigger group.
+    for (let r = 0; r < restarts || (bestMisses > 0 && r < 20); r++) {
+      const M = start();
+      M.forEach((m, si) => m.forEach(x => { pos[x] = si; }));
+      const gc = M.map((m, si) => groupCost(m, si));
+      const tc = new Map([...tableIx.keys()].map(t => [t, tableCost(M, t)]));
+      const cnt = kinds.map(() => new Array(B).fill(0));
+      M.forEach((m, si) => m.forEach(x => kinds.forEach((k, ki) => { cnt[ki][blk[si]] += k[x]; })));
       let total = gc.reduce((a, b) => a + b, 0) + [...tc.values()].reduce((a, b) => a + b, 0);
-      for (let it = 0; it < iters && total > 0 && G.length > 1; it++) {
-        const a = Math.floor(Math.random() * G.length);
-        let b = Math.floor(Math.random() * (G.length - 1));
-        if (b >= a) b++;
-        const i = Math.floor(Math.random() * G[a].length), j = Math.floor(Math.random() * G[b].length);
-        [G[a][i], G[b][j]] = [G[b][j], G[a][i]];
-        const na = groupCost(G[a], slots[a].size), nb = groupCost(G[b], slots[b].size);
-        const ta = slots[a].table, tb = slots[b].table;
-        const nta = tableCost(G, ta), ntb = tb === ta ? nta : tableCost(G, tb);
-        const delta = na + nb - gc[a] - gc[b] + (nta - tc.get(ta)) + (tb === ta ? 0 : ntb - tc.get(tb));
-        if (delta <= 0) {
-          gc[a] = na; gc[b] = nb; tc.set(ta, nta); tc.set(tb, ntb);
+      for (let k = 0; k < 3; k++) for (let b = 0; b < B; b++) total += term(k, b, cnt[k][b]);
+      /** x (in a) goes to b, y (in b) to c, z (in c) to a; kept only if it lowers the cost. */
+      const turn3 = (M, a, i, b, j, c, l) => {
+        const x = M[a][i], y = M[b][j], z = M[c][l];
+        M[a][i] = z; M[b][j] = x; M[c][l] = y;
+        const gs = [a, b, c], ng = gs.map(s => groupCost(M[s], s));
+        const ts = [...new Set(gs.map(s => slots[s].table))], nt = ts.map(t => tableCost(M, t));
+        let delta = ng[0] + ng[1] + ng[2] - gc[a] - gc[b] - gc[c];
+        ts.forEach((t, q) => { delta += nt[q] - tc.get(t); });
+        const moves = [[x, blk[a], blk[b]], [y, blk[b], blk[c]], [z, blk[c], blk[a]]];
+        const dc = kinds.map(() => new Map());
+        for (const [p, from, to] of moves) if (from !== to) kinds.forEach((k, ki) => {
+          if (!k[p]) return;
+          dc[ki].set(from, (dc[ki].get(from) || 0) - 1); dc[ki].set(to, (dc[ki].get(to) || 0) + 1);
+        });
+        dc.forEach((m, ki) => m.forEach((d, bl) => { if (d) delta += term(ki, bl, cnt[ki][bl] + d) - term(ki, bl, cnt[ki][bl]); }));
+        if (delta < -1e-6) {
+          gs.forEach((s, q) => { gc[s] = ng[q]; });
+          ts.forEach((t, q) => tc.set(t, nt[q]));
+          pos[x] = b; pos[y] = c; pos[z] = a;
+          dc.forEach((m, ki) => m.forEach((d, bl) => { cnt[ki][bl] += d; }));
           total += delta;
+          return true;
+        }
+        M[a][i] = x; M[b][j] = y; M[c][l] = z;
+        return false;
+      };
+      let stall = 0;
+      for (let it = 0; it < iters && G > 1 && stall < patience; it++) {
+        // A quarter of the time, move a flagged student (that's what evens out the blocks); otherwise half the
+        // time start from the worst of three groups.
+        let a, i;
+        const pick = Math.random();
+        if (tagged.length && pick < 0.25) {
+          const x0 = tagged[rnd(tagged.length)];
+          a = pos[x0];
+          i = M[a].indexOf(x0);
         } else {
-          [G[a][i], G[b][j]] = [G[b][j], G[a][i]];
+          a = rnd(G);
+          if (pick < 0.625) for (let k = 0; k < 2; k++) { const c = rnd(G); if (gc[c] > gc[a]) a = c; }
+          i = rnd(M[a].length);
+        }
+        let b = -1;
+        if (tagged.length && pick < 0.25) {
+          // Aim the move: someone who never comes tries a group with room for them; a flagged student in a block
+          // over its share tries a block under it.
+          const x0 = M[a][i];
+          if (R.ghost[x0] && !roomy[a] && roomyList.length) b = roomyList[rnd(roomyList.length)];
+          else {
+            const ks = [0, 1, 2].filter(k => kinds[k][x0] && cnt[k][blk[a]] > expect[k][blk[a]] + 0.5);
+            if (ks.length) {
+              const k = ks[rnd(ks.length)];
+              const under = blockSlots.filter((_, bi) => cnt[k][bi] < expect[k][bi] - 0.5);
+              if (under.length) {
+                const list = under[rnd(under.length)];
+                if (Math.random() < 0.5) {
+                  // A chain: x0 takes the place of another student of the same kind elsewhere, who moves into the
+                  // block that's short (for when x0 can't sit there, say because of the part of the room).
+                  const y0 = kindList[k][rnd(kindList[k].length)], b2 = pos[y0];
+                  if (b2 !== a && blk[b2] !== blk[a] && !list.includes(b2)) {
+                    const c = list[rnd(list.length)];
+                    if (turn3(M, a, i, b2, M[b2].indexOf(y0), c, rnd(M[c].length))) stall = 0; else stall++;
+                    continue;
+                  }
+                }
+                b = list[rnd(list.length)];
+              }
+            }
+          }
+        }
+        if (b < 0 || b === a) { b = rnd(G - 1); if (b >= a) b++; }
+        const j = rnd(M[b].length);
+        // Now and then, a three-way turn instead (a's student to b, b's to a third group, its student to a): it gets
+        // out of spots where no single swap helps, like a group of 4 whose members can't sit where the newcomer was.
+        if (G > 2 && Math.random() < 0.2) {
+          let c = rnd(G);
+          while (c === a || c === b) c = rnd(G);
+          if (turn3(M, a, i, b, j, c, rnd(M[c].length))) stall = 0; else stall++;
+          continue;
+        }
+        const x = M[a][i], y = M[b][j];
+        M[a][i] = y; M[b][j] = x;
+        const na = groupCost(M[a], a), nb = groupCost(M[b], b);
+        const ta = slots[a].table, tb = slots[b].table;
+        const nta = tableCost(M, ta), ntb = tb === ta ? nta : tableCost(M, tb);
+        const ba = blk[a], bb = blk[b];
+        let dBlock = 0;
+        if (ba !== bb) {
+          for (let k = 0; k < 3; k++) {
+            const d = kinds[k][x] - kinds[k][y];
+            if (!d) continue;
+            dBlock += term(k, ba, cnt[k][ba] - d) - term(k, ba, cnt[k][ba]) + term(k, bb, cnt[k][bb] + d) - term(k, bb, cnt[k][bb]);
+          }
+        }
+        const delta = na + nb - gc[a] - gc[b] + (nta - tc.get(ta)) + (tb === ta ? 0 : ntb - tc.get(tb)) + dBlock;
+        if (delta <= 1e-9) {
+          gc[a] = na; gc[b] = nb; tc.set(ta, nta); tc.set(tb, ntb);
+          pos[x] = b; pos[y] = a;
+          if (ba !== bb) for (let k = 0; k < 3; k++) { const d = kinds[k][x] - kinds[k][y]; cnt[k][ba] -= d; cnt[k][bb] += d; }
+          total += delta;
+          stall = delta < -1e-6 ? 0 : stall + 1;
+        } else {
+          M[a][i] = x; M[b][j] = y;
+          stall++;
         }
       }
-      if (total < bestCost) { bestCost = total; best = G.map(m => m.slice()); }
+      let misses = 0;
+      for (let k = 0; k < 3; k++) for (let b = 0; b < B; b++) if (Math.abs(cnt[k][b] - expect[k][b]) > 1 + 1e-9) misses++;
+      M.forEach((m, si) => { if (!roomy[si]) for (const x of m) if (R.ghost[x]) misses++; });
+      if (total < bestCost) { bestCost = total; best = M.map(m => m.slice()); bestMisses = misses; }
     }
     return best;
   }
@@ -859,38 +1606,36 @@
     for (const list of byTable.values()) list.forEach((g, i) => { g.letter = list.length > 1 ? String.fromCharCode(65 + i) : ''; });
   }
 
-  function newSeating() {
+  async function newSeating(progress) {
     const res = { mode: 'new', sections: {} };
-    const apart = apartSet();
-    for (const sec of S.sections) {
-      const keys = S.inSection[sec].map(s => s.key);
-      const p = planSection(sec);
-      const slots = [];
-      p.at.forEach((gis, ti) => gis.forEach(gi => slots.push({ table: p.tables[ti].t, size: p.sizes[gi] })));
-      const capacity = slots.reduce((a, s) => a + s.size, 0);
-      const pool = shuffle(keys.slice());
-      const unplaced = pool.splice(capacity);
-      const rules = {
-        apart,
-        old: S.opts.avoidOld && S.seat ? S.seat.oldPairs : new Set(),
-        absent: absentees(sec)
-      };
-      const G = slots.length && pool.length ? optimize(pool, slots, rules) : [];
-      const groups = slots.map((s, i) => ({ table: s.table, letter: '', members: G[i] || [] }));
+    for (let si = 0; si < S.sections.length; si++) {
+      const sec = S.sections[si];
+      if (progress) { progress(si, sec); await new Promise(r => setTimeout(r, 0)); }
+      const L = layout(sec);
+      const R = rulesFor(sec);
+      const capacity = L.slots.reduce((a, s) => a + s.size, 0);
+      // Too few seats: those left without one are picked at random, never someone who never comes.
+      const pool = shuffle(R.keys.map((_, i) => i)).sort((a, b) => R.ghost[b] - R.ghost[a]);
+      const unplaced = pool.splice(capacity).map(i => R.keys[i]);
+      const M = L.slots.length && pool.length ? optimize(pool, L.slots, R) : [];
+      const groups = L.slots.map((s, i) => ({ table: s.table, letter: '', members: (M[i] || []).map(x => R.keys[x]) }));
       letterTables(groups);
       res.sections[sec] = { groups, unplaced, notes: [] };
     }
     return res;
   }
 
-  /** Keeps everyone where they are and seats the newcomers: short groups first, then new groups, then a 4th seat. */
+  /** Keeps everyone where they are and seats the newcomers: short groups first, then new groups, then a 4th seat.
+   * A newcomer goes where no one at the table has a similar first name when there's any such place. */
   function addStudents() {
     const res = { mode: 'add', sections: {} };
     const apart = apartSet();
     for (const sec of S.sections) {
       const c = S.cfg[sec];
       const g = c.size;
-      const seats = new Map(tablesOf(S.rooms[c.room]).map(x => [x.t, x.seats]));
+      const tabs = tablesOf(S.rooms[c.room]);
+      const seats = new Map(tabs.map(x => [x.t, x.seats]));
+      const oneOnly = new Set(tabs.filter(x => x.one).map(x => x.t));
       const notes = [];
       const groups = [];
       const find = (t, l) => groups.find(x => x.table === t && x.letter === l);
@@ -910,20 +1655,20 @@
       const free = t => seats.has(t) ? seats.get(t) - occupied(t) : 0;
       const clash = (key, members) => members.some(m => apart.has(pairKey(key, m)));
       const tableClash = (key, t) => groups.some(x => x.table === t && clash(key, x.members));
-      const fits = (key, gr) => free(gr.table) >= 1 && !tableClash(key, gr.table);
+      const first = k => firstName((S.byKey.get(k) || {}).name);
+      const nameClash = (key, t) => S.opts.names && groups.some(x => x.table === t && x.members.some(m => similarFirst(first(key), first(m))));
+      const fits = (key, gr, names) => free(gr.table) >= 1 && !tableClash(key, gr.table) && (names || !nameClash(key, gr.table));
 
-      const newcomers = shuffle(S.seat.newcomers.filter(s => s.section === sec).map(s => s.key));
-      const unplaced = [];
-      newcomers.forEach((key, i) => {
-        const remaining = newcomers.length - i;
+      const place = (key, remaining, names) => {
         // 1. a group that's short of the group size
-        let cands = groups.filter(gr => gr.members.length < g && fits(key, gr))
+        let cands = groups.filter(gr => gr.members.length < g && fits(key, gr, names))
           .sort((a, b) => a.members.length - b.members.length || free(b.table) - free(a.table));
-        if (cands.length) { cands[0].members.push(key); return; }
-        // 2. a new group, when enough newcomers are left to make one
+        if (cands.length) { cands[0].members.push(key); return true; }
+        // 2. a new group, when enough newcomers are left to make one (never at a one-group table that has one)
         const enough = S.opts.leftover === 'smaller' ? Math.max(2, g - 1) : g;
         if (remaining >= enough) {
-          const tables = [...seats.keys()].filter(t => free(t) >= Math.min(g, remaining) && !tableClash(key, t))
+          const tables = [...seats.keys()].filter(t => free(t) >= Math.min(g, remaining) && !tableClash(key, t) &&
+              !(oneOnly.has(t) && occupied(t) > 0) && (names || !nameClash(key, t)))
             .sort((a, b) => (occupied(a) > 0) - (occupied(b) > 0) || free(b) - free(a) || a - b);
           if (tables.length) {
             const t = tables[0];
@@ -937,17 +1682,24 @@
               letter = String.fromCharCode(Math.max(...here.map(x => (x.letter || 'A').charCodeAt(0))) + 1);
             }
             groups.push({ table: t, letter, members: [key], was: 0 });
-            return;
+            return true;
           }
         }
         // 3. one over the group size
-        cands = groups.filter(gr => gr.members.length < g + 1 && fits(key, gr))
+        cands = groups.filter(gr => gr.members.length < g + 1 && fits(key, gr, names))
           .sort((a, b) => a.members.length - b.members.length || free(b.table) - free(a.table));
-        if (cands.length) { cands[0].members.push(key); return; }
+        if (cands.length) { cands[0].members.push(key); return true; }
         // 4. any open seat
-        cands = groups.filter(gr => fits(key, gr)).sort((a, b) => a.members.length - b.members.length);
-        if (cands.length) { cands[0].members.push(key); return; }
-        unplaced.push(key);
+        cands = groups.filter(gr => fits(key, gr, names)).sort((a, b) => a.members.length - b.members.length);
+        if (cands.length) { cands[0].members.push(key); return true; }
+        return false;
+      };
+
+      const newcomers = shuffle(S.seat.newcomers.filter(s => s.section === sec).map(s => s.key));
+      const unplaced = [];
+      newcomers.forEach((key, i) => {
+        const remaining = newcomers.length - i;
+        if (!place(key, remaining, false) && !place(key, remaining, true)) unplaced.push(key);
       });
       // A table left with one lettered group drops the letter.
       for (const t of new Set(groups.map(x => x.table))) {
@@ -965,54 +1717,219 @@
 
   // ------------------------------------------------------------ checking a seating
 
+  const FLAG_TEXT = { absent: 'Chronic absentee', behind: 'Behind on homework' };
+
+  /** Every rule check for one section's seating, plus the numbers for the balance view. */
   function issues(sec) {
     const r = S.result.sections[sec];
-    const out = { errors: [], warns: [], info: [], bad: new Set() };
-    const apart = apartSet();
+    const isNew = S.result.mode === 'new';
+    const out = { errors: [], warns: [], info: [], bad: new Set(), checks: [], blocks: [], flagged: [], stats: {} };
+    const R = rulesFor(sec);
     const name = k => (S.byKey.get(k) || {}).name || k;
     const label = gr => gr.table + gr.letter;
+    const c = S.cfg[sec];
+    const g = c.size;
+    const tabs = tablesOf(S.rooms[c.room]);
+    const seats = new Map(tabs.map(x => [x.t, x.seats]));
+    const oneOnly = new Set(tabs.filter(x => x.one).map(x => x.t));
+    const bit = (a, b) => (R.ix.has(a) && R.ix.has(b)) ? R.bits[R.ix.get(a) * R.n + R.ix.get(b)] : 0;
+    const mk = k => markOf(k);
+    const flagged = k => !!(mk(k).flag || mk(k).ghost);
+    const tagged = k => flagged(k) || mk(k).low;
+    const groups = r.groups.filter(gr => gr.members.length);
+    const st = { repeat: 0, repeatTable: 0, apart: 0, names: 0, stuck: 0, stuckGhost: 0, twoFlag: 0, twoLow: 0, twoAny: 0, ghostBad: 0, ghosts: 0, pairs: [] };
+
     if (r.unplaced.length) {
       out.errors.push(plural(r.unplaced.length, 'student has', 'students have') + ' no seat: ' +
         r.unplaced.map(name).join('; ') + '. Give this section a bigger room or a different group size, or swap them in by hand.');
       r.unplaced.forEach(k => out.bad.add(k));
     }
-    const c = S.cfg[sec];
-    const seats = new Map(tablesOf(S.rooms[c.room]).map(x => [x.t, x.seats]));
+
+    // Tables: seats, one-group tables, keep-apart pairs, similar first names, old groupmates.
     const byTable = new Map();
-    for (const gr of r.groups) { if (!byTable.has(gr.table)) byTable.set(gr.table, []); byTable.get(gr.table).push(gr); }
+    for (const gr of groups) { if (!byTable.has(gr.table)) byTable.set(gr.table, []); byTable.get(gr.table).push(gr); }
     for (const [t, list] of byTable) {
       const n = list.reduce((a, x) => a + x.members.length, 0);
       if (seats.has(t) && n > seats.get(t)) out.errors.push('Table ' + t + ' has ' + n + ' students but ' + seats.get(t) + ' seats.');
+      if (oneOnly.has(t) && list.length > 1) out.errors.push('Table ' + t + ' fits one group only, but has ' + list.length + '.');
       const all = list.flatMap(gr => gr.members.map(k => [k, gr]));
       for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
         const [a, ga] = all[i], [b, gb] = all[j];
-        if (!apart.has(pairKey(a, b))) continue;
-        out.errors.push(name(a) + ' and ' + name(b) + (ga === gb ? ' are in the same group (' + label(ga) + ')' : ' are at the same table (' + t + ')') +
-          ', but they should be kept apart.');
-        out.bad.add(a); out.bad.add(b);
-      }
-    }
-    const absent = absentees(sec);
-    // More absentees than groups means some groups get two; only a group above the even share is a problem.
-    const placedAbsent = r.groups.reduce((a, gr) => a + gr.members.filter(k => absent.has(k)).length, 0);
-    const share = Math.max(1, Math.ceil(placedAbsent / Math.max(1, r.groups.length)));
-    if (S.result.mode === 'new' && share > 1) {
-      out.info.push(plural(placedAbsent, 'frequent absentee') + ' and ' + plural(r.groups.length, 'group') +
-        ', so some groups have ' + share + '. To flag fewer students, raise the number of zeros or untick some columns in step 3.');
-    }
-    for (const gr of r.groups) {
-      if (gr.members.length === 1) out.warns.push(label(gr) + ' has only one student: ' + name(gr.members[0]) + '.');
-      if (S.result.mode === 'new' && S.opts.avoidOld && S.seat) {
-        for (let i = 0; i < gr.members.length; i++) for (let j = i + 1; j < gr.members.length; j++) {
-          if (S.seat.oldPairs.has(pairKey(gr.members[i], gr.members[j]))) {
-            out.warns.push(name(gr.members[i]) + ' and ' + name(gr.members[j]) + ' (' + label(gr) + ') were in a group together before.');
-            out.bad.add(gr.members[i]); out.bad.add(gr.members[j]);
-          }
+        const v = bit(a, b);
+        if (v & APART) {
+          st.apart++;
+          out.errors.push(name(a) + ' and ' + name(b) + (ga === gb ? ' are in the same group (' + label(ga) + ')' : ' are at the same table (' + t + ')') +
+            ', but they should be kept apart.');
+          out.bad.add(a); out.bad.add(b);
+        }
+        if (v & NAME) {
+          st.names++;
+          out.warns.push(name(a) + ' and ' + name(b) + ' have the same or a similar first name at table ' + t + '.');
+          out.bad.add(a); out.bad.add(b);
+        }
+        if (isNew && (v & AVOID)) {
+          if (ga === gb) {
+            st.repeat++;
+            out.warns.push(name(a) + ' and ' + name(b) + ' (' + label(ga) + ') were in a group together before.');
+            out.bad.add(a); out.bad.add(b);
+          } else st.repeatTable++;
         }
       }
-      const ab = gr.members.filter(k => absent.has(k));
-      if (S.result.mode === 'new' && ab.length > share) out.warns.push(label(gr) + ' has ' + ab.length + ' frequent absentees: ' + ab.map(name).join('; ') + '.');
     }
+
+    // Groups: sizes, flagged students, students who never come, parts of the room.
+    const nFlag = R.keys.filter(flagged).length, nLow = R.keys.filter(k => mk(k).low).length, nAny = R.keys.filter(tagged).length;
+    for (const gr of groups) {
+      const ms = gr.members;
+      if (ms.length === 1) out.warns.push(label(gr) + ' has only one student: ' + name(ms[0]) + '.');
+      else if (ms.length < g) st.pairs.push(label(gr));
+      if (!isNew) continue;
+      const nf = ms.filter(flagged).length, nl = ms.filter(k => mk(k).low).length, nt = ms.filter(tagged).length;
+      if (nf > 1) {
+        st.twoFlag++;
+        (nFlag > groups.length ? out.info : out.warns).push(label(gr) + ' has ' + nf + ' flagged students: ' + ms.filter(flagged).map(name).join('; ') + '.');
+        if (nFlag <= groups.length) ms.filter(flagged).forEach(k => out.bad.add(k));
+      }
+      if (nl > 1) {
+        st.twoLow++;
+        (nLow > groups.length ? out.info : out.warns).push(label(gr) + ' has ' + nl + ' students under ' + S.opts.lowExam + '% on exams.');
+      }
+      if (nt > 1) st.twoAny++;
+      for (const k of ms.filter(x => mk(x).ghost)) {
+        st.ghosts++;
+        if (ms.length <= g || ms.some(x => x !== k && flagged(x))) {
+          st.ghostBad++;
+          out.warns.push(name(k) + ' never comes, but ' + label(gr) + ' isn\'t ' + g + ' students who come plus them.');
+          out.bad.add(k);
+        }
+      }
+      for (const k of ms) {
+        const p = R.ix.has(k) ? R.stuck[R.ix.get(k)] : -1;
+        if (p >= 0 && partOf(sec, gr.table) === p) {
+          if (mk(k).ghost) { st.stuckGhost++; out.info.push(name(k) + ' never comes, so they stay in the ' + PARTS[p] + ' of the room, as the 4th in ' + label(gr) + '.'); continue; }
+          st.stuck++;
+          out.warns.push(name(k) + ' is in the ' + PARTS[p] + ' of the room again (' + label(gr) + '), as in every set so far.');
+          out.bad.add(k);
+        }
+      }
+    }
+    if (st.pairs.length) {
+      (isNew ? out.warns : out.info).push('Groups smaller than ' + g + ': ' + st.pairs.join(', ') +
+        (isNew ? '.' : '. Nobody already seated was moved; newcomers fill short groups first.'));
+    }
+
+    // Blocks: students and each kind per block, against its share.
+    const blocks = blocksOf(sec, tabs);
+    const last = isNew ? lastLoads(sec, blocks) : null;
+    const blockOf = new Map();
+    blocks.forEach((b, bi) => b.tables.forEach(x => blockOf.set(x.t, bi)));
+    out.blocks = blocks.map((b, bi) => ({ label: b.label, students: 0, groups: 0, absent: 0, behind: 0, low: 0, ghost: 0, last: last ? last[bi] : null }));
+    for (const gr of groups) {
+      const b = out.blocks[blockOf.get(gr.table)];
+      if (!b) continue;
+      b.groups++;
+      for (const k of gr.members) {
+        const m = mk(k);
+        b.students++;
+        if (m.flag === 'absent') b.absent++;
+        if (m.flag === 'behind') b.behind++;
+        if (m.low) b.low++;
+        if (m.ghost) b.ghost++;
+      }
+    }
+    const G = groups.length || 1;
+    let offShare = 0;
+    const blockParts = blocks.map(b => new Set(b.tables.map(x => partOf(sec, x.t)).filter(q => q >= 0)));
+    const roomyIn = blocks.map(() => false);
+    for (const gr of groups) { const bi = blockOf.get(gr.table); if (bi !== undefined && gr.members.length > S.cfg[sec].size) roomyIn[bi] = true; }
+    if (isNew && blocks.length > 1) {
+      for (const [kind, one, text] of [['absent', 'chronic absentee', 'chronic absentees'], ['behind', 'student behind on homework', 'students behind on homework'], ['low', 'student under ' + S.opts.lowExam + '% on exams', 'students under ' + S.opts.lowExam + '% on exams']]) {
+        const total = out.blocks.reduce((a, b) => a + b[kind], 0);
+        const ofKind = k => { const m = mk(k); return kind === 'low' ? m.low : m.flag === kind; };
+        const where = new Map();
+        for (const gr of groups) for (const k of gr.members) if (ofKind(k)) where.set(k, blockOf.get(gr.table));
+        const shareOf = bi => total * out.blocks[bi].groups / G;
+        // Firm rules that keep a student out of a block: the part of the room they've had every set (when all the
+        // block's tables are in it), or never coming with no bigger group there.
+        const keptOut = (k, bi) => {
+          if (mk(k).ghost) return roomyIn[bi] ? '' : 'ghost';
+          const q = S.opts.parts && S.seat ? stuckPart(k) : -1;
+          return q >= 0 && blockParts[bi].size && [...blockParts[bi]].every(x => x === q) ? PARTS[q] : '';
+        };
+        const because = reasons => {
+          const n = {};
+          for (const r of reasons) n[r] = (n[r] || 0) + 1;
+          return Object.keys(n).map(r => r === 'ghost' ? n[r] + ' never come' + (n[r] === 1 ? 's' : '') + ' and need' + (n[r] === 1 ? 's' : '') + ' a bigger group'
+            : n[r] + ' sat in the ' + r + ' every set so far').join(', and ');
+        };
+        out.blocks.forEach((b, bi) => {
+          const share = shareOf(bi);
+          if (Math.abs(b[kind] - share) <= 1 + 1e-9) return;
+          offShare++;
+          // Say why when the firm rules leave no other way, so it doesn't look like a bad shuffle.
+          let why = '';
+          if (b[kind] < share) {
+            const others = [...where].filter(([, w]) => w !== bi).map(([k]) => keptOut(k, bi));
+            if (others.length && others.every(Boolean)) why = ' None of the others can sit there: ' + because(others) + '.';
+          } else {
+            const under = out.blocks.map((_, j) => j).filter(j => j !== bi && out.blocks[j][kind] < shareOf(j));
+            const here = [...where].filter(([, w]) => w === bi).map(([k]) => k);
+            if (under.length && here.every(k => under.every(j => keptOut(k, j))))
+              why = ' None of them can move to the tables with fewer: ' + because(here.map(k => keptOut(k, under[0]))) + '.';
+          }
+          out.warns.push('Tables ' + b.label + ' have ' + b[kind] + ' ' + (b[kind] === 1 ? one : text) + '; their share is about ' + share.toFixed(1) + '.' + why);
+        });
+      }
+    }
+    const loads = out.blocks.map(b => b.students);
+    const spread = loads.length > 1 ? Math.max(...loads) - Math.min(...loads) : 0;
+    let rotated = null;
+    if (last && blocks.length > 1 && Math.max(...last) > Math.min(...last) && spread > 0) {
+      const top = Math.max(...loads), lastTop = Math.max(...last);
+      rotated = !out.blocks.some((b, bi) => b.students === top && last[bi] === lastTop);
+    }
+
+    // Who's flagged, for the balance view.
+    const seatOf = new Map();
+    for (const gr of groups) for (const k of gr.members) seatOf.set(k, gr);
+    for (const k of R.keys) {
+      const m = mk(k);
+      if (!m.flag && !m.low && !m.ghost) continue;
+      const gr = seatOf.get(k);
+      out.flagged.push({ key: k, name: name(k), seat: gr ? label(gr) : '—', table: gr ? gr.table : '',
+        kind: [m.ghost ? 'Never comes' + (m.auto ? '' : ' (picked)') : '', FLAG_TEXT[m.flag] || '', m.low ? 'Under ' + S.opts.lowExam + '% on exams' : ''].filter(Boolean).join(' · '),
+        das: m.held ? m.das + ' of ' + m.held : '', hw: m.hwOf ? m.hw + ' of ' + m.hwOf : '', exam: m.exam === null || m.exam === undefined ? '' : Math.round(m.exam) + '%',
+        parts: partsSoFar(k, sec, gr ? gr.table : '').join(', ') });
+    }
+    const order = x => x.kind.startsWith('Never') ? 0 : x.kind.startsWith('Chronic') ? 1 : x.kind.startsWith('Behind') ? 2 : 3;
+    out.flagged.sort((a, b) => order(a) - order(b) || natural(a.seat, b.seat) || a.name.localeCompare(b.name));
+
+    // The checklist.
+    const ck = (ok, text) => out.checks.push([ok, text]);
+    if (isNew) {
+      if (S.opts.avoidOld && S.seat) ck(!st.repeat, 'Earlier groupmates sharing a group: ' + st.repeat + ' (at the same table, in the other group: ' + st.repeatTable + ')');
+      if (S.opts.names) ck(!st.names, 'Similar first names at one table: ' + st.names);
+      if (S.opts.parts && S.seat) ck(!st.stuck, 'In the same part of the room every set: ' + st.stuck +
+        (st.stuckGhost ? ' (not counting ' + plural(st.stuckGhost, 'student') + ' who never come' + (st.stuckGhost === 1 ? 's' : '') + ')' : ''));
+      ck(!st.apart, 'Keep-apart pairs in one group or at one table: ' + st.apart);
+      if (nFlag || nLow) {
+        ck(nFlag > groups.length ? null : !st.twoFlag, 'Groups with two flagged students: ' + st.twoFlag +
+          (nFlag > groups.length ? ' (' + nFlag + ' flagged for ' + groups.length + ' groups, so some must)' : ''));
+        if (S.exp && colsOf('exam').length) ck(nLow > groups.length ? null : !st.twoLow, 'Groups with two under ' + S.opts.lowExam + '% on exams: ' + st.twoLow);
+        ck(null, 'Groups with two of any kind: ' + st.twoAny + ' (fewest possible: ' + Math.max(0, nAny - groups.length) + ')');
+        if (blocks.length > 1) ck(!offShare, 'Each kind within one of its share in every block' + (offShare ? ': ' + offShare + ' off' : ''));
+      }
+      if (st.ghosts) ck(!st.ghostBad, 'Students who never come seated as an extra member, with ' + S.cfg[sec].size + ' who come: ' + (st.ghosts - st.ghostBad) + ' of ' + st.ghosts);
+      if (blocks.length > 1) ck(null, 'Students per block: ' + Math.min(...loads) + ' to ' + Math.max(...loads));
+      if (rotated !== null) ck(rotated ? true : null, rotated ? 'The fuller blocks changed from last time' : 'A block that was among the fullest last time is again (the tables left no other way)');
+    } else {
+      if (S.opts.names) ck(!st.names, 'Similar first names at one table: ' + st.names);
+      ck(!st.apart, 'Keep-apart pairs in one group or at one table: ' + st.apart);
+    }
+    if (isNew && nFlag > groups.length) {
+      out.info.push(nFlag + ' flagged students and ' + plural(groups.length, 'group') + ', so some groups have two. To flag fewer, raise the cutoffs in step 3.');
+    }
+    out.stats = { groups: groups.length, fours: groups.filter(gr => gr.members.length > g).length, nFlag, nLow, st };
     return out;
   }
 
@@ -1140,9 +2057,23 @@
     return doc;
   }
 
+  /** The seating file: the grading app's Roster-tab columns, then Keep apart, Set, Set starts at and Earlier groups
+   * (which the next seating reads back). No flags: those stay on screen. */
   function seatingCsv() {
     const taCols = S.seat ? S.seat.taCols : [];
-    const rows = [['Section', 'Table', 'Group', 'Student', 'Canvas ID', 'SIS User ID', 'SIS Login ID', 'Canvas section', 'Keep apart', ...taCols]];
+    const isNew = S.result.mode === 'new';
+    const setName = cleanSet(S.names.set);
+    const startsAt = isNew ? nextDa() : ((S.seat && S.seat.startsAt) || '');
+    const prevSet = currentSetName();
+    const earlier = st => {
+      if (!S.seat) return '';
+      const texts = (S.seat.earlier.get(st.key) || []).map(e => e.text);
+      const cur = isNew ? S.seat.current.get(st.key) : null;
+      if (cur) texts.push(earlierText(prevSet, cur.sec, cur.table, cur.letter, partOf(cur.sec, cur.table)));
+      return texts.join('; ');
+    };
+    const rows = [['Section', 'Table', 'Group', 'Student', 'Canvas ID', 'SIS User ID', 'SIS Login ID', 'Canvas section', ...taCols,
+      'Keep apart', 'Set', 'Set starts at', 'Earlier groups']];
     const partners = new Map();
     for (const [a, b] of S.apart) {
       if (!S.byKey.has(a) || !S.byKey.has(b)) continue;
@@ -1155,7 +2086,8 @@
       const ta = S.seat && table !== '' ? (S.seat.taByTable.get(sec + '|' + table) || {}) : {};
       const bySec = S.seat ? (S.seat.taBySec.get(sec) || {}) : {};
       rows.push([sec, table, letter, st.name, st.id, st.sis, st.login, st.canvasSection,
-        (partners.get(st.key) || []).join('; '), ...taCols.map(c => /(^|\s)ta$/i.test(c) ? (ta[c] || '') : (bySec[c] || ''))]);
+        ...taCols.map(c => /(^|\s)ta$/i.test(c) ? (ta[c] || '') : (bySec[c] || '')),
+        (partners.get(st.key) || []).join('; '), setName, startsAt, earlier(st)]);
     };
     for (const sec of S.sections) {
       const r = S.result.sections[sec];
@@ -1242,24 +2174,60 @@
             }
             changed(true);
           } }, 'Remove room') : null),
-        h('div', { class: 'cap' }, plural(tables.length, 'table') + ', ' + plural(seats, 'seat')));
+        h('div', { class: 'extra' },
+          h('label', {}, h('span', { class: 'lab', style: 'width:auto' }, 'One group only at tables'),
+            h('input', { type: 'text', value: room.one || '', placeholder: 'e.g. 5, 6, 9', 'aria-label': 'Tables that hold one group only',
+              onchange: e => { room.one = e.target.value.trim(); changed(true); } })),
+          PARTS.map(p => h('label', {}, h('span', { class: 'lab' }, p[0].toUpperCase() + p.slice(1)),
+            h('input', { type: 'text', value: room[p] || '', placeholder: 'tables, e.g. 1-6', 'aria-label': p + ' tables',
+              onchange: e => { room[p] = e.target.value.trim(); changed(true); } }))),
+          h('button', { type: 'button', class: 'link', onclick: () => {
+            const ts = tables.map(x => x.t), k = Math.ceil(ts.length / 3);
+            room.front = rangeLabel(ts.slice(0, k)).replace(/–/g, '-');
+            room.middle = rangeLabel(ts.slice(k, 2 * k)).replace(/–/g, '-');
+            room.back = rangeLabel(ts.slice(2 * k)).replace(/–/g, '-');
+            changed(true);
+          } }, 'Split into thirds by table number')),
+        h('div', { class: 'cap' }, plural(tables.length, 'table') + ', ' + plural(seats, 'seat') + roomNotes(room, tables)));
     }));
+  }
+
+  /** " · 6 hold one group · front 6, middle 6, back 5" plus anything that doesn't add up. */
+  function roomNotes(room, tables) {
+    const have = new Set(tables.map(x => x.t));
+    const one = tableList(room.one).filter(t => have.has(t));
+    const parts = partsOf(room);
+    const out = [];
+    if (one.length) out.push(one.length + ' hold one group');
+    const per = PARTS.map((p, i) => [...parts].filter(([t, q]) => q === i && have.has(t)).length);
+    if (per.some(Boolean)) {
+      out.push(PARTS.map((p, i) => p + ' ' + per[i]).join(', '));
+      const none = tables.filter(x => !parts.has(x.t)).map(x => x.t);
+      if (none.length) out.push('not in a part: ' + rangeLabel(none));
+    }
+    const odd = [...tableList(room.one), ...tableList(room.front), ...tableList(room.middle), ...tableList(room.back)].filter(t => !have.has(t));
+    if (odd.length) out.push('not in this room: ' + rangeLabel([...new Set(odd)].sort((a, b) => a - b)));
+    return out.length ? ' · ' + out.join(' · ') : '';
   }
 
   function renderSections() {
     const box = $('sections');
     if (!S.exp) { put(box, h('tbody', {}, h('tr', {}, h('td', { class: 'note' }, 'The sections appear here once you choose a Canvas export.')))); return; }
-    put(box, 
-      h('thead', {}, h('tr', {}, ['Section', 'Students', 'Room', 'Group size', 'How it fits'].map(x => h('th', {}, x)))),
+    put(box,
+      h('thead', {}, h('tr', {}, ['Section', 'Students', 'Room', 'Group size', 'Table blocks', 'How it fits'].map(x => h('th', {}, x)))),
       h('tbody', {}, S.sections.map(sec => {
         const c = S.cfg[sec];
-        const p = planSection(sec);
+        const p = layout(sec);
         let fit;
         if (!p.tables.length) fit = h('span', { class: 'errtext' }, 'This room has no tables.');
         else if (p.short) {
           fit = h('span', { class: 'errtext' }, describeSizes(p.sizes) + ', but only ' + (p.n - p.short) + ' of ' + p.n +
-            ' students fit (' + plural(p.seats, 'seat') + (p.seats >= p.n ? '; groups this size don\'t pack into these tables' : '') + ').');
+            ' students fit (' + plural(p.seats, 'seat') + (p.seats >= p.n ? '; groups this size don\'t fit these tables' +
+              (p.blocks.length > 1 ? ' and blocks' : '') : '') + ').' +
+            (p.ghosts ? ' A bigger group can need a table to itself, so seating students who never come as extra members ' +
+              'takes room: turning that rule off in step 3 fits more.' : ''));
         } else fit = h('span', {}, describeSizes(p.sizes) + ' at ' + p.used + ' of ' + plural(p.tables.length, 'table'));
+        const loads = p.blocks.map(b => b.students);
         return h('tr', {},
           h('td', {}, h('b', {}, shortName(sec)), sec !== shortName(sec) ? h('span', { class: 'note' }, ' ' + sec) : null),
           h('td', {}, String(p.n)),
@@ -1267,7 +2235,14 @@
             S.rooms.map((room, ri) => h('option', { value: ri, selected: ri === c.room }, room.name)))),
           h('td', {}, h('input', { type: 'number', min: '1', max: '12', value: c.size, 'aria-label': 'Group size for ' + sec,
             onchange: e => { c.size = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 3)); changed(true); } })),
-          h('td', {}, fit));
+          h('td', {}, h('input', { type: 'text', class: 'blocks-in', value: c.blocks || '', placeholder: 'e.g. 7, or 1-4, 5-9',
+            'aria-label': 'Table blocks for ' + sec, onchange: e => { c.blocks = e.target.value.trim(); changed(true); } })),
+          h('td', {}, fit,
+            p.ghostsWanted ? h('span', { class: 'fitline' }, plural(p.ghosts, 'student') + ' who never come' + (p.ghosts === 1 ? 's' : '') +
+              ' seated as an extra member' + (p.ghosts < p.ghostsWanted ? ' (' + (p.ghostsWanted - p.ghosts) + ' more than there are groups to add them to)' : '')) : null,
+            p.blocks.length > 1 ? h('span', { class: 'fitline' }, plural(p.blocks.length, 'block') + ' (' +
+              p.blocks.map(b => b.label).join(' · ') + '): ' + loads.join(', ') + ' students' +
+              (p.blocks.some(b => b.last !== null) ? '; last set ' + p.blocks.map(b => b.last === null ? '?' : b.last).join(', ') : '')) : null));
       })));
   }
 
@@ -1275,8 +2250,23 @@
     $('avoidOld').checked = !!S.opts.avoidOld && !!S.seat;
     $('avoidOld').disabled = !S.seat;
     $('avoidOldNote').textContent = S.seat
-      ? 'From the current seating: ' + plural(S.seat.oldPairs.size, 'pair') + ' of old groupmates.'
+      ? 'From the seating file: ' + plural(S.seat.oldPairList.length, 'pair') + ' of earlier groupmates' +
+        (S.seat.sets.length ? ' (' + S.seat.sets.join(', ') + ')' : '') + '. The seating file this page makes keeps every earlier set, ' +
+        'so the next seating avoids all of them.'
       : 'Choose the current seating in step 1 to use this.';
+    $('namesRule').checked = !!S.opts.names;
+    $('partsRule').checked = !!S.opts.parts && !!S.seat;
+    $('partsRule').disabled = !S.seat;
+    const roomsWithParts = S.rooms.filter(r => partsOf(r).size).map(r => r.name);
+    let stuck = 0;
+    if (S.seat && S.opts.parts) for (const sec of S.sections) for (const s of S.inSection[sec]) if (stuckPart(s.key) >= 0) stuck++;
+    $('partsNote').textContent = (!roomsWithParts.length
+      ? 'Give each room its front, middle and back tables in step 2 to use this. '
+      : 'Rooms with parts: ' + roomsWithParts.join(', ') + '. ') +
+      (S.seat ? plural(stuck, 'student has', 'students have') + ' been in one part of the room for every set so far, so they move to another. ' +
+        'Students who never come move too unless the only group of 4 with room for them is in the same part.'
+        : 'Choose the current seating in step 1 to use this.');
+
     const pairs = $('pairs');
     const name = k => { const s = S.byKey.get(k); return s ? s.name + ' (' + shortName(s.section || '?') + ')' : null; };
     const shown = S.apart.filter(([a, b]) => name(a) && name(b));
@@ -1288,28 +2278,61 @@
     put($('studentList'), ...(S.exp ? S.exp.students.filter(s => s.section).slice().sort(byName)
       .map(s => h('option', { value: s.name + ' (' + shortName(s.section) + ')' })) : []));
 
-    $('spreadAbsent').checked = !!S.opts.spreadAbsent;
-    $('absentMin').value = S.opts.absentMin;
+    $('spreadLow').checked = !!S.opts.spreadLow;
+    $('absentPct').value = S.opts.absentPct;
+    $('blankZero').checked = !!S.opts.blankZero;
+    $('behindPct').value = S.opts.behindPct;
+    $('lowExam').value = S.opts.lowExam;
     $('colFilter').value = S.opts.colFilter;
+    $('ghostRule').checked = !!S.opts.ghosts;
     const cols = $('cols');
     if (!S.exp) {
-      put(cols, h('span', { class: 'note' }, 'The Canvas export\'s assignment columns appear here.'));
-      $('absentNote').textContent = '';
+      put(cols, h('span', { class: 'note' }, 'The Canvas export\'s grade columns appear here.'));
+      put($('ghostFrom'));
+      put($('ghostList'));
+      $('lowNote').textContent = '';
+      $('ghostNote').textContent = '';
       return;
     }
+    const kinds = [['da', 'DA'], ['hw', 'Homework'], ['exam', 'Exam'], ['', 'Not used']];
     put(cols, ...(S.exp.cols.length ? S.exp.cols.map(col => h('label', {},
-      h('input', { type: 'checkbox', checked: S.absentCols.has(col), onchange: e => {
-        if (e.target.checked) S.absentCols.add(col); else S.absentCols.delete(col);
-        renderAbsentNote();
-      } }), col)) : [h('span', { class: 'note' }, 'This export has no assignment columns.')]));
-    renderAbsentNote();
+      h('select', { 'aria-label': 'Kind of column ' + col, onchange: e => { S.colKind.set(col, e.target.value); marksChanged(); } },
+        kinds.map(([v, t]) => h('option', { value: v, selected: (S.colKind.get(col) || '') === v }, t))),
+      colLabel(col))) : [h('span', { class: 'note' }, 'This file has no grade columns, so these rules are off.')]));
+    const das = colsOf('da');
+    put($('ghostFrom'), ...(das.length ? das.map(c => h('option', { value: c, selected: c === S.ghostFrom }, colLabel(c)))
+      : [h('option', { value: '' }, '(no DA columns)')]));
+    put($('ghostList'), ...[...S.ghostPicked].filter(k => S.byKey.has(k)).map(k => h('li', {}, name(k),
+      h('button', { type: 'button', class: 'link', onclick: () => { S.ghostPicked.delete(k); marksChanged(); } }, 'remove'))));
+    renderMarkNotes();
   }
 
-  function renderAbsentNote() {
+  function renderMarkNotes() {
     if (!S.exp) return;
-    const n = S.sections.reduce((a, sec) => a + (S.inSection[sec].filter(s => zeros(s) >= S.opts.absentMin).length), 0);
-    $('absentNote').textContent = plural(S.absentCols.size, 'column') + ' ticked · ' +
-      plural(n, 'student') + ' with ' + S.opts.absentMin + ' or more zeros in them.';
+    const all = S.sections.flatMap(sec => S.inSection[sec].map(s => markOf(s.key)));
+    const count = f => all.filter(f).length;
+    const held = heldDas();
+    const nDa = Math.max(0, ...S.sections.map(sec => held[sec].size));
+    if (!S.opts.spreadLow) $('lowNote').textContent = 'Off.';
+    else if (!colsOf('da').length && !colsOf('hw').length && !colsOf('exam').length) $('lowNote').textContent = 'No DA, homework or exam columns, so nobody is flagged.';
+    else {
+      const groups = S.sections.reduce((a, sec) => a + groupPlan(S.inSection[sec].length, S.cfg[sec].size, S.opts.leftover, 0).sizes.length, 0);
+      $('lowNote').textContent = 'So far: ' + plural(nDa, 'DA') + ' held, ' + plural(colsOf('hw').filter(c => S.exp.students.some(s => isNum(s.scores[c]))).length, 'homework column') +
+        ' and ' + plural(colsOf('exam').filter(c => S.exp.students.some(s => isNum(s.scores[c]))).length, 'exam') + ' graded. Flagged: ' +
+        plural(count(m => m.flag === 'absent'), 'chronic absentee') + ', ' + count(m => m.flag === 'behind') + ' behind on homework, ' +
+        count(m => m.low) + ' under ' + S.opts.lowExam + '% on exams, for about ' + plural(groups, 'group') + ' in all.';
+    }
+    const ghosts = S.sections.flatMap(sec => S.inSection[sec].filter(s => markOf(s.key).ghost).map(s => s.name + ' (' + shortName(sec) + ')'));
+    $('ghostNote').textContent = !S.opts.ghosts ? 'Off.' : ghosts.length
+      ? 'Never coming: ' + ghosts.join('; ') + '.'
+      : 'Nobody is counted as never coming.';
+  }
+
+  /** Grade settings changed: recount the flags, then redraw what depends on them. */
+  function marksChanged() {
+    if (!colsOf('da').includes(S.ghostFrom)) defaultGhostFrom();
+    computeMarks();
+    changed(false);
   }
 
   function renderGo() {
@@ -1326,48 +2349,109 @@
     if (!S.result.sections[S.view]) S.view = S.sections.find(sec => S.result.sections[sec]) || '';
     const per = {};
     for (const sec of S.sections) if (S.result.sections[sec]) per[sec] = issues(sec);
+    const isNew = S.result.mode === 'new';
+    const graded = S.opts.spreadLow && S.exp && S.exp.cols.some(c => S.colKind.get(c));
     const tabs = h('div', { class: 'tabs', role: 'tablist' }, S.sections.filter(sec => per[sec]).map(sec =>
       h('button', { type: 'button', class: 'tab', 'aria-current': String(sec === S.view),
         onclick: () => { S.view = sec; S.picked = null; renderResults(); } },
         shortName(sec), per[sec].errors.length || per[sec].warns.length ? h('span', { class: 'dot' }, ' •') : null)));
     const sec = S.view, r = S.result.sections[sec], iss = per[sec];
     const added = S.result.mode === 'add' ? new Set(S.seat.newcomers.map(s => s.key)) : new Set();
-    const absent = absentees(sec);
     const stu = k => {
       const st = S.byKey.get(k);
-      const z = absent.has(k) ? zeros(st) : 0;
+      const m = markOf(k);
+      const tags = [m.ghost ? 'never comes' : '', m.flag === 'absent' ? 'absent ' + m.das + '/' + m.held : '',
+        m.flag === 'behind' ? 'behind' : '', m.low ? Math.round(m.exam) + '%' : ''].filter(Boolean);
       return h('button', { type: 'button', class: 'stu' + (iss.bad.has(k) ? ' bad' : '') + (S.picked && S.picked.key === k ? ' picked' : ''),
         'data-key': k, title: 'Click, then click another student, to swap them' },
         st.name, added.has(k) ? h('span', { class: 'tag' }, 'new') : null,
-        z ? h('span', { class: 'abs', title: z + ' zeros' }, '● ' + z) : null);
+        tags.length ? h('span', { class: 'flag', title: 'On this page only, never on handouts' }, '● ' + tags.join(' · ')) : null);
     };
     const byTable = new Map();
     for (const gr of r.groups) { if (!byTable.has(gr.table)) byTable.set(gr.table, []); byTable.get(gr.table).push(gr); }
-    const seats = new Map(tablesOf(S.rooms[S.cfg[sec].room]).map(x => [x.t, x.seats]));
+    const tabsOf = tablesOf(S.rooms[S.cfg[sec].room]);
+    const seats = new Map(tabsOf.map(x => [x.t, x.seats]));
+    const oneOnly = new Set(tabsOf.filter(x => x.one).map(x => x.t));
     const cards = [...byTable.keys()].sort((a, b) => a - b).map(t => {
       const list = byTable.get(t).slice().sort((a, b) => a.letter.localeCompare(b.letter));
       const n = list.reduce((a, x) => a + x.members.length, 0);
+      const p = partOf(sec, t);
       return h('div', { class: 'tcard' + (seats.get(t) === n ? ' full' : '') },
-        h('div', { class: 'thead' }, 'Table ' + t, h('span', {}, n + (seats.has(t) ? ' / ' + seats.get(t) : '') + ' seats')),
+        h('div', { class: 'thead' }, 'Table ' + t, h('span', {}, n + (seats.has(t) ? ' / ' + seats.get(t) : '') + ' seats' +
+          (p >= 0 ? ' · ' + PARTS[p] : '') + (oneOnly.has(t) ? ' · one group' : ''))),
         list.map(gr => h('div', { class: 'grp' },
           gr.letter ? h('div', { class: 'grp-label' }, 'Group ' + gr.letter) : null,
           gr.members.map(k => S.byKey.get(k)).sort(byName).map(st => stu(st.key)))));
     });
-    const mode = S.result.mode === 'new' ? 'New seating' : 'Current seating with new students added';
-    put(box, 
+    const mode = isNew ? 'New seating' : 'Current seating with new students added';
+    put(box,
       h('h3', {}, mode),
-      h('p', { class: 'note' }, 'Click a student, then another, to swap them (within a section).' +
-        (S.result.mode === 'new' ? ' Not happy with it? Make a new seating again for a different shuffle.' : '')),
+      S.result.note ? h('p', { class: 'note' }, S.result.note) : null,
+      summaryTable(per, graded),
+      h('p', { class: 'note' }, 'Click a student, then another, to swap them (within a section). The checks update as you go.' +
+        (isNew ? ' Not happy with it? Make a new seating again for a different shuffle.' : '')),
       tabs,
       iss.errors.length ? h('div', { class: 'box err' }, h('ul', {}, iss.errors.map(x => h('li', {}, x)))) : null,
       iss.warns.length ? h('div', { class: 'box warn' }, h('ul', {}, iss.warns.map(x => h('li', {}, x)))) : null,
       r.notes.length ? h('div', { class: 'box warn' }, h('ul', {}, r.notes.map(x => h('li', {}, x)))) : null,
       !iss.errors.length && !iss.warns.length ? h('p', { class: 'ok' }, '✓ Section ' + shortName(sec) + ' follows every rule.') : null,
       iss.info.map(x => h('p', { class: 'note' }, x)),
+      balanceView(sec, iss, graded),
       h('div', { class: 'tables' }, cards),
       r.unplaced.length ? h('div', { class: 'unseated' }, h('h3', {}, 'No seat'), h('div', { class: 'tcard' }, r.unplaced.map(stu))) : null
     );
     renderFiles();
+  }
+
+  /** One row per section: sizes, flags and how many rule problems. Click a row to see that section. */
+  function summaryTable(per, graded) {
+    const secs = S.sections.filter(sec => per[sec]);
+    if (secs.length < 2) return null;
+    const head = ['Section', 'Students', 'Groups', 'Bigger groups'].concat(graded ? ['Absentees', 'Behind', 'Low exam'] : [], S.opts.ghosts ? ['Never come'] : [], ['Problems']);
+    const count = (sec, f) => S.inSection[sec].filter(s => f(markOf(s.key))).length;
+    return h('div', { class: 'scroll' }, h('table', { class: 'grid small' },
+      h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { class: i ? 'num' : '' }, x)))),
+      h('tbody', {}, secs.map(sec => {
+        const iss = per[sec];
+        const probs = iss.errors.length + iss.warns.length;
+        return h('tr', { class: 'clickable' + (sec === S.view ? ' current' : ''), onclick: () => { S.view = sec; S.picked = null; renderResults(); } },
+          h('td', {}, shortName(sec)),
+          h('td', { class: 'num' }, String(S.inSection[sec].length)),
+          h('td', { class: 'num' }, String(iss.stats.groups)),
+          h('td', { class: 'num' }, String(iss.stats.fours)),
+          graded ? [h('td', { class: 'num' }, String(count(sec, m => m.flag === 'absent'))), h('td', { class: 'num' }, String(count(sec, m => m.flag === 'behind'))),
+            h('td', { class: 'num' }, String(count(sec, m => m.low)))] : null,
+          S.opts.ghosts ? h('td', { class: 'num' }, String(count(sec, m => m.ghost))) : null,
+          h('td', { class: 'num' + (probs ? ' errtext' : ' ok') }, probs ? String(probs) : '✓'));
+      }))));
+  }
+
+  /** Her private view: checks, blocks and who's flagged. On screen only; never on a handout or in the seating file. */
+  function balanceView(sec, iss, graded) {
+    const isNew = S.result.mode === 'new';
+    const showLast = iss.blocks.some(b => b.last !== null);
+    const cols = [['label', 'Tables'], ['students', 'Students']].concat(showLast ? [['last', 'Last set']] : [], [['groups', 'Groups']],
+      graded ? [['absent', 'Absentees'], ['behind', 'Behind'], ['low', 'Low exam']] : [], S.opts.ghosts ? [['ghost', 'Never come']] : []);
+    const fl = iss.flagged;
+    return h('details', { class: 'balance', open: true },
+      h('summary', {}, 'Balance for section ' + shortName(sec) + ' (on this page only; never on handouts or in the seating file)'),
+      h('ul', { class: 'checks' }, iss.checks.map(([ok, text]) => h('li', {},
+        h('span', { class: ok === true ? 'y' : ok === false ? 'n' : 'i' }, ok === true ? '✓' : ok === false ? '✗' : '·'), text))),
+      iss.blocks.length > 1 || graded ? [
+        h('h4', {}, iss.blocks.length > 1 ? 'Table blocks' : 'Whole room'),
+        h('div', { class: 'scroll' }, h('table', { class: 'grid small' },
+          h('thead', {}, h('tr', {}, cols.map(([k, t], i) => h('th', { class: i ? 'num' : '' }, t)))),
+          h('tbody', {}, iss.blocks.map(b => h('tr', {}, cols.map(([k], i) => h('td', { class: i ? 'num' : '' },
+            k === 'last' && b.last === null ? '—' : String(b[k]))))))))
+      ] : null,
+      fl.length ? h('details', {}, h('summary', {}, plural(fl.length, 'flagged student')),
+        h('div', { class: 'scroll' }, h('table', { class: 'grid small' },
+          h('thead', {}, h('tr', {}, ['Student', 'Seat', 'Flag', 'DAs missed', 'Homework lost', 'Exams', 'Part of the room, each set']
+            .map(x => h('th', {}, x)))),
+          h('tbody', {}, fl.map(x => h('tr', {}, [x.name, x.seat, x.kind, x.das, x.hw, x.exam, x.parts].map(v => h('td', {}, v)))))))) : null,
+      isNew && S.seat && S.opts.parts && !S.rooms[S.cfg[sec].room].front && !S.rooms[S.cfg[sec].room].middle && !S.rooms[S.cfg[sec].room].back
+        ? h('p', { class: 'note' }, 'This section\'s room has no front, middle and back yet (step 2), so the room-part rule can\'t apply.') : null
+    );
   }
 
   function renderFiles() {
@@ -1422,8 +2506,11 @@
 
   function afterExport() {
     sectionize();
-    if (!S.absentCols.size || ![...S.absentCols].every(c => S.exp.cols.includes(c))) guessAbsentCols();
+    // Column kinds: keep what was set for columns this file shares with the last one; guess the rest.
+    S.colKind = new Map(S.exp.cols.map(c => [c, S.colKind.has(c) ? S.colKind.get(c) : guessKind(c)]));
     matchSeating();
+    defaultGhostFrom();
+    computeMarks();
     S.result = null;
     renderExportInfo();
     renderSeatInfo();
@@ -1432,6 +2519,14 @@
     renderGo();
     renderResults();
     save();
+  }
+
+  /** "Never coming" counts from the first DA of the current set (the seating file's Set starts at), else from the first DA. */
+  function defaultGhostFrom() {
+    const das = colsOf('da');
+    const want = S.seat && S.seat.startsAt ? S.seat.startsAt.toLowerCase() : '';
+    const hit = want ? das.find(c => colLabel(c).toLowerCase() === want) : null;
+    S.ghostFrom = hit || (das.includes(S.ghostFrom) ? S.ghostFrom : das[0] || '');
   }
 
   function wireDrop(dropId, inputId, nameId, onText) {
@@ -1465,6 +2560,14 @@
     return hits.length === 1 ? hits[0] : null;
   }
 
+  /** Puts the saved choices into the radio buttons and name boxes. */
+  function syncInputs() {
+    document.querySelectorAll('input[name="leftover"]').forEach(x => { x.checked = x.value === S.opts.leftover; });
+    document.querySelectorAll('input[name="spread"]').forEach(x => { x.checked = (x.value === 'spread') === !!S.opts.spread; });
+    const fields = { nmCourse: 'course', nmSet: 'set', nmDate: 'date', nmFile: 'file', nmHeading: 'heading', nmSub: 'sub', nmFooter: 'footer' };
+    for (const [id, k] of Object.entries(fields)) $(id).value = S.names[k];
+  }
+
   function init() {
     load();
     wireDrop('dropExport', 'fileExport', 'nameExport', text => {
@@ -1475,35 +2578,81 @@
     wireDrop('dropSeat', 'fileSeat', 'nameSeat', text => {
       S.seatFile = readSeating(text);
       matchSeating();
+      if (S.exp) { defaultGhostFrom(); computeMarks(); }
+      S.result = null;
       renderSeatInfo();
+      renderSections();
       renderRules();
       renderGo();
+      renderResults();
     });
 
+    syncInputs();
     document.querySelectorAll('input[name="leftover"]').forEach(x => {
-      x.checked = x.value === S.opts.leftover;
       x.addEventListener('change', () => { S.opts.leftover = x.value; changed(false); });
     });
     document.querySelectorAll('input[name="spread"]').forEach(x => {
-      x.checked = (x.value === 'spread') === !!S.opts.spread;
       x.addEventListener('change', () => { S.opts.spread = x.value === 'spread'; changed(false); });
     });
     $('addRoom').addEventListener('click', () => {
-      S.rooms.push({ name: 'Room ' + (S.rooms.length + 1), ranges: [[1, 10, 6]] });
+      S.rooms.push({ name: 'Room ' + (S.rooms.length + 1), ranges: [[1, 10, 6]], one: '', front: '', middle: '', back: '' });
       changed(true);
     });
-    $('avoidOld').addEventListener('change', e => { S.opts.avoidOld = e.target.checked; changed(false); });
-    $('spreadAbsent').addEventListener('change', e => { S.opts.spreadAbsent = e.target.checked; changed(false); });
-    $('absentMin').addEventListener('change', e => { S.opts.absentMin = Math.max(1, parseInt(e.target.value, 10) || 3); changed(false); });
+    $('saveSettings').addEventListener('click', () => {
+      download('Table Assigner settings.json', new Blob([JSON.stringify(settings(), null, 2)], { type: 'application/json' }));
+    });
+    $('loadSettings').addEventListener('change', e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        let ok = false;
+        try { ok = applySettings(JSON.parse(String(reader.result))); } catch (err) { ok = false; }
+        if (!ok) { alert(file.name + ': that isn\'t a settings file from this page.'); return; }
+        if (S.exp) { sectionize(); computeMarks(); }
+        S.result = null;
+        syncInputs();
+        save();
+        renderRooms();
+        renderSections();
+        renderRules();
+        renderGo();
+        renderResults();
+      };
+      reader.readAsText(file);
+    });
+    const opt = (id, key, after) => $(id).addEventListener('change', e => { S.opts[key] = e.target.checked; (after || changed)(false); });
+    opt('avoidOld', 'avoidOld');
+    opt('namesRule', 'names');
+    opt('partsRule', 'parts');
+    opt('spreadLow', 'spreadLow', marksChanged);
+    opt('blankZero', 'blankZero', marksChanged);
+    opt('ghostRule', 'ghosts', marksChanged);
+    const pct = (id, key, dflt) => $(id).addEventListener('change', e => {
+      const v = parseFloat(e.target.value);
+      S.opts[key] = v > 0 && v <= 100 ? v : dflt;
+      marksChanged();
+    });
+    pct('absentPct', 'absentPct', 33);
+    pct('behindPct', 'behindPct', 19);
+    pct('lowExam', 'lowExam', 60);
+    $('ghostFrom').addEventListener('change', e => { S.ghostFrom = e.target.value; marksChanged(); });
+    $('addGhost').addEventListener('click', () => {
+      const s = studentFromInput($('ghostAdd').value);
+      if (!s) { alert('Pick a student from the list (start typing a name).'); return; }
+      S.ghostPicked.add(s.key);
+      $('ghostAdd').value = '';
+      marksChanged();
+    });
     $('colFilter').addEventListener('input', e => { S.opts.colFilter = e.target.value; save(); });
-    $('colPick').addEventListener('click', () => {
+    $('colApply').addEventListener('click', () => {
       if (!S.exp) return;
       const f = S.opts.colFilter.trim().toLowerCase();
-      if (!f) return;
-      S.exp.cols.filter(c => c.toLowerCase().includes(f)).forEach(c => S.absentCols.add(c));
-      renderRules();
+      if (!f) { alert('Type part of a column name first.'); return; }
+      S.exp.cols.filter(c => c.toLowerCase().includes(f)).forEach(c => S.colKind.set(c, $('colKindAll').value));
+      marksChanged();
     });
-    $('colNone').addEventListener('click', () => { S.absentCols.clear(); renderRules(); });
     $('addPair').addEventListener('click', () => {
       const a = studentFromInput($('apartA').value), b = studentFromInput($('apartB').value);
       if (!a || !b) { alert('Pick both students from the list (start typing a name).'); return; }
@@ -1514,13 +2663,39 @@
       changed(false);
     });
 
-    $('goNew').addEventListener('click', () => {
-      S.result = newSeating();
+    const busy = text => {
+      $('busy').hidden = !text;
+      $('busy').textContent = text || '';
+      $('goNew').disabled = !!text || !S.exp;
+      $('goAdd').disabled = !!text || !S.seat;
+    };
+    $('goNew').addEventListener('click', async () => {
+      // A new set gets the next name: "Group 2" after "Group 2" in the seating file becomes "Group 3".
+      let note = '';
+      const m = S.seat && S.seat.setName ? /^(.*?)(\d+)\s*$/.exec(S.seat.setName) : null;
+      if (m && cleanSet(S.names.set) === S.seat.setName) {
+        S.names.set = m[1] + (Number(m[2]) + 1);
+        $('nmSet').value = S.names.set;
+        save();
+        note = 'Named this seating "' + S.names.set + '", since the current one is "' + S.seat.setName + '". Change it in step 5 if that\'s wrong.';
+      }
+      busy('Seating…');
+      try {
+        S.result = await newSeating((i, sec) => busy('Seating section ' + shortName(sec) + ' (' + (i + 1) + ' of ' + S.sections.length + ')…'));
+        S.result.note = note;
+      } finally {
+        busy('');
+      }
       S.picked = null;
       renderResults();
       $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('goAdd').addEventListener('click', () => {
+      if (S.seat.setName && cleanSet(S.names.set) !== S.seat.setName) {
+        S.names.set = S.seat.setName;
+        $('nmSet').value = S.names.set;
+        save();
+      }
       S.result = addStudents();
       S.picked = null;
       renderResults();
@@ -1538,7 +2713,6 @@
 
     const fields = { nmCourse: 'course', nmSet: 'set', nmDate: 'date', nmFile: 'file', nmHeading: 'heading', nmSub: 'sub', nmFooter: 'footer' };
     for (const [id, k] of Object.entries(fields)) {
-      $(id).value = S.names[k];
       $(id).addEventListener('input', e => { S.names[k] = e.target.value; save(); renderFiles(); });
     }
     window.addEventListener('load', renderFiles);   // the PDF scripts load after this one
